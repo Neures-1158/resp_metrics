@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-# np.trapezoid was introduced in NumPy 2.0; np.trapz was removed in NumPy 2.2+.
+# np.trapezoid was introduced in NumPy 2.0, which deprecated np.trapz.
 if hasattr(np, "trapezoid"):
     _trapz = np.trapezoid
 else:

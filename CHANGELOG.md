@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advisory: nothing is masked or dropped.
 - `Pes_ee`, the end-expiratory oesophageal pressure, in `effort_from_cycles()`.
   Reported as an absolute value; an indirect marker of operating lung volume.
+- `convert_flow_unit()` accepts `mL/s` and `mL/min` (and their spelling
+  variants) in addition to `L/s` and `L/min`.
+- `dP_fallback` column in `mechanical_from_cycles()`, `True` when `dP` falls
+  back to `Ppeak - PEEP` because no plateau was found.
+- Pre-commit configuration.
+- Contributor Covenant Code of Conduct.
 
 ### Fixed
 
@@ -67,13 +73,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declarations.
 - Added `Raises` sections to `ventilatory_from_cycles` and
   `mechanical_from_cycles` docstrings.
-
-### Added
-
-- Added `CLAUDE.md` with comprehensive AI assistant guidance covering architecture,
-  data conventions, scientific invariants, development workflow, and key constraints.
-- Added pre-commit configuration.
-- Added Contributor Covenant Code of Conduct.
+- The negative-VT warning of `ventilatory_from_cycles()` names the actual
+  `volume_col` instead of `VolumeResp`.
+- `black`, `isort` and `pre-commit` added to the `dev` extra.
 
 ## [0.1.0] - 2025-01-XX
 
@@ -90,4 +92,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Mechanics: Cstat, R (when plateau detected)
 - High-level API `compute_from_labchart()` with multi-block support
 - Example scripts and Jupyter notebook
-- 92% test coverage

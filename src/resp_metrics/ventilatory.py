@@ -7,7 +7,7 @@ This module provides a single high-level function:
 
 It returns a DataFrame with one row per cycle and the following columns:
   - n_cycle: 1-based cycle index within the block
-  - t_inspi, t_expi: absolute times (s) delimiting inspiration (from comments)
+  - t_inspi, t_expi: times (s, time_block) delimiting inspiration (from comments)
   - Ti, Te, Ttot: inspiratory, expiratory and total cycle durations (s)
   - BF: breathing frequency (breaths/min)
   - VT: tidal volume (L)
@@ -31,7 +31,7 @@ Notes:
   - If `volume_col` is available, VT is computed as ΔVolume on inspiration;
     the volume signal must increase during inspiration to return positive VT.
     If VT is negative (volume decreases during inspiration, as happens when
-    VolumeResp is the integral of negative-convention flow), a UserWarning is
+    the volume channel is the integral of negative-convention flow), a UserWarning is
     emitted and the result falls back to flow integration.
     Pass volume_col=None to always use flow integration.
   - PEF is computed between t_expi and t_next_inspi when available; otherwise NaN.
@@ -48,7 +48,7 @@ Notes:
     dPmo is referenced to the pre-inspiratory baseline like PTP, so it is
     immune to a DC offset on the channel. Pmo_mean is the raw signal average
     over inspiration, matching the "average inspiratory mouth pressure" (PM)
-    reported by Bird et al. (Chest 2024;166:821-833); being absolute, it does
+    reported by Bird et al. (Chest 2024;166:821-834); being absolute, it does
     carry any offset, and comparing it with PTP/Ti reveals one.
 """
 
@@ -93,7 +93,8 @@ def ventilatory_from_cycles(
         inspiration to return positive VT. If None or missing, VT is estimated
         by integrating flow over inspiration.
     pressure_col : str or None, default 'Paw'
-        Column name for airway pressure signal (cmH2O). Used for PTP calculation.
+        Column name for airway pressure signal (cmH2O). Used for PTP, dPmo and
+        Pmo_mean.
     flow_unit : str, default 'L/min'
         Unit of the flow signal. Accepted values include 'L/min', 'L/s',
         'mL/min', 'mL/s', and supported spelling/case variants handled by
@@ -237,12 +238,12 @@ def ventilatory_from_cycles(
         if has_vol:
             vt = float(vol[i_expi] - vol[i_insp])
             if vt < 0 and has_flow:
-                # VolumeResp likely decreases during inspiration because it is the
+                # The volume likely decreases during inspiration because it is the
                 # cumulative integral of negative-convention flow. Fall back to flow
                 # integration, which correctly negates the sign.
                 warnings.warn(
                     f"VT from volume column is negative ({vt:.4f} L) at cycle "
-                    f"{int(row['n_cycle'])}. VolumeResp likely decreases during "
+                    f"{int(row['n_cycle'])}. '{volume_col}' likely decreases during "
                     "inspiration (e.g. it is the integral of negative-convention flow). "
                     "Falling back to flow integration. Pass volume_col=None to always "
                     "use flow integration and silence this warning.",

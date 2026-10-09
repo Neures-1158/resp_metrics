@@ -37,6 +37,9 @@ def cycles_from_comments(
         Label text used for inspiration onset.
     expi_label : str, default="EXPI"
         Label text used for expiration onset.
+    block_name : str or None, default None
+        Name written to the ``block_name`` column. Defaults to
+        ``"Block {block}"``.
 
     Returns
     -------
@@ -45,9 +48,12 @@ def cycles_from_comments(
           - ``block_name``: block name
           - ``block``: block identifier
           - ``n_cycle``: 1-based cycle index within the block
-          - ``t_inspi``: absolute time of inspiration onset
-          - ``t_expi``: absolute time of expiration onset
-          - ``t_next_inspi``: absolute time of next inspiration onset
+          - ``t_inspi``: inspiration onset (s, ``time_block``)
+          - ``t_expi``: expiration onset (s, ``time_block``)
+          - ``t_next_inspi``: next inspiration onset (s, ``time_block``)
+        Times are relative to the block start as given by the parser's
+        ``time_block``, so they may differ from the LabChart display when the
+        export starts at a negative time.
         Cycles are only kept when an EXPI occurs strictly between two consecutive
         INSPI markers.
     """

@@ -8,7 +8,7 @@ This module provides a single high-level function:
 
 It returns a DataFrame with one row per cycle and the following columns:
   - n_cycle: 1-based cycle index within the block
-  - t_inspi, t_expi: absolute times (s) delimiting inspiration (from comments)
+  - t_inspi, t_expi: times (s, time_block) delimiting inspiration (from comments)
   - Pes_ee: end-expiratory oesophageal pressure (cmH2O), absolute
   - dPes: inspiratory oesophageal pressure swing (cmH2O)
   - dPga: inspiratory gastric pressure swing (cmH2O)
@@ -76,8 +76,8 @@ Notes:
     already at its nadir at the marker and the corrected values match the
     uncorrected ones. Pes and Pdi are deliberately left uncorrected: their
     swings are an order of magnitude larger, so the same offset is
-    negligible, and Pdi is derived from Pga and Pes and cannot take an
-    independent reference.
+    negligible, and Pdi equals Pga - Pes, whether recorded or derived, so it
+    cannot take an independent reference.
   - Pes_ee is the pre-inspiratory Pes baseline, reported as an absolute value.
     It is an indirect marker of operating lung volume: ERS 2019 uses it to
     reveal intrinsic PEEP when hyperinflation is suspected ("What is
@@ -164,10 +164,11 @@ def effort_from_cycles(
         't_next_inspi'.
     pes_col : str or None, default 'Pes'
         Column name for oesophageal pressure (cmH2O). If None or missing,
-        dPes and PTPes are NaN.
+        Pes_ee, dPes, PTPes and WOB are NaN.
     pga_col : str or None, default 'Pga'
-        Column name for gastric pressure (cmH2O). If None or missing, dPga
-        and PTPga are NaN.
+        Column name for gastric pressure (cmH2O). If None or missing, every
+        gastric column (dPga, PTPga, their ``_corr`` and ``_exp`` variants,
+        TTIabd) is NaN.
     pdi_col : str or None, default None
         Column name for a recorded transdiaphragmatic pressure (cmH2O). When
         None or missing, Pdi is derived as ``Pga - Pes`` if both channels are
@@ -181,8 +182,9 @@ def effort_from_cycles(
         Window (seconds) before inspiration onset used to compute the resting
         end-expiratory baseline of each pressure channel.
     pga_nadir_frac : float, default 1/3
-        Fraction of inspiration searched for the Pga nadir used by
-        ``dPga_corr`` and ``PTPga_corr``.
+        Fraction of the phase searched for the Pga nadir: of inspiration for
+        ``dPga_corr`` and ``PTPga_corr``, of expiration for ``dPga_exp`` and
+        ``PTPga_exp``.
     pdi_max : float or None, default None
         Maximal transdiaphragmatic pressure (cmH2O) from a maximal manoeuvre,
         used to normalise TTIdi. If None or non-positive, TTIdi is NaN.
@@ -317,9 +319,9 @@ def effort_from_cycles(
             continue
         i0, i1 = sorted((i_insp, i_expi))
 
-        # Total cycle duration, needed for TTIdi. Ti cancels out of the TTIdi
-        # expression below, so it is not recomputed here; ventilatory_from_cycles
-        # already reports Ti, Ttot and Ti/Ttot.
+        # Total cycle duration, needed for TTIdi and TTIabd. Ti cancels out of
+        # both expressions below, so it is not recomputed here;
+        # ventilatory_from_cycles already reports Ti, Ttot and Ti/Ttot.
         if pd.notna(t_next):
             i_next = nearest_idx(t, float(t_next))
             if i_next <= i_expi:
@@ -411,8 +413,8 @@ def effort_from_cycles(
         )
 
         # --- Expiratory effort, over [t_expi, t_next_inspi] ---
-        # Both channels are referenced to the same instant: the Pga nadir early
-        # in expiration, i.e. the relaxed abdominal level reached once the
+        # Pga is referenced to its nadir early in expiration, i.e. the
+        # relaxed abdominal level reached once the
         # inspiratory effort has ceased and before the abdominals contract.
         # Neither boundary of the window can serve as reference: t_expi still
         # carries the ending inspiratory effort, and end-expiration is the peak

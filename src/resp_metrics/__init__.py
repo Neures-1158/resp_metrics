@@ -1,9 +1,11 @@
 """
-resp_metrics — Cycle-by-cycle ventilatory metric computation.
+resp_metrics — Cycle-by-cycle respiratory metric computation.
 
-This package provides tools to compute standard ventilatory variables from flow
-(and optionally volume) signals, using inspiratory ("INSPI") and expiratory
-("EXPI") comment annotations exported from LabChart.
+This package computes ventilatory variables from flow (and optionally volume),
+mechanical ventilation variables from airway pressure, and respiratory effort
+indices from oesophageal, gastric and transdiaphragmatic pressures, using
+inspiratory ("INSPI") and expiratory ("EXPI") comment annotations exported
+from LabChart.
 
 Key functions:
 - cycles_from_comments: Identify respiratory cycles based on comment timestamps.
