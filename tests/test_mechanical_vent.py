@@ -83,6 +83,7 @@ class TestMechanicalCycleValidation:
             "Te",
             "BF",
             "VT",
+            "VTe",
             "VT_Ti",
             "VE",
             "PIF",
@@ -634,3 +635,16 @@ class TestMechanicalWithSyntheticSignal:
         # MAP should be present and reasonable
         if not math.isnan(row["MAP"]):
             assert row["MAP"] > 0
+
+
+@pytest.mark.parametrize("t_next, expected", [(3.0, 0.4), (float("nan"), float("nan"))])
+def test_vte_integrates_expiratory_flow(t_next, expected):
+    """VTe is the expired volume, independent of VT; NaN without a next INSPI."""
+    t = np.arange(0, 301) / 100
+    flow = np.where(t < 1.0, 0.5, -0.2)
+    flow[t == 1.0] = 0.0
+    df = pd.DataFrame({"time_block": t, "Flow": flow, "Pressure": 5.0})
+    cycles = pd.DataFrame({"t_inspi": [0.0], "t_expi": [1.0], "t_next_inspi": [t_next]})
+    row = mechanical_from_cycles(df, cycles, flow_unit="L/s", volume_col=None).iloc[0]
+    assert row["VT"] == pytest.approx(0.5, rel=2e-2)
+    assert row["VTe"] == pytest.approx(expected, rel=2e-2, nan_ok=True)

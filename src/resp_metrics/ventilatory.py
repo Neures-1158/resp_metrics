@@ -11,6 +11,7 @@ It returns a DataFrame with one row per cycle and the following columns:
   - Ti, Te, Ttot: inspiratory, expiratory and total cycle durations (s)
   - BF: breathing frequency (breaths/min)
   - VT: tidal volume (L)
+  - VTe: expired volume (L), flow integrated from t_expi to t_next_inspi
   - VT_Ti: mean inspiratory flow, VT/Ti (L/s)
   - VE: minute ventilation (L/min)
   - PIF, PEF: peak inspiratory/expiratory flow (magnitudes, L/s)
@@ -34,6 +35,8 @@ Notes:
     the volume channel is the integral of negative-convention flow), a UserWarning is
     emitted and the result falls back to flow integration.
     Pass volume_col=None to always use flow integration.
+  - VTe always comes from flow, even when `volume_col` is given; NaN without
+    flow or t_next_inspi. VT_Ti and VE are based on VT, not VTe.
   - PEF is computed between t_expi and t_next_inspi when available; otherwise NaN.
   - Work of breathing and the Pes/Pga/Pdi effort indices live in
     resp_metrics.effort (see effort_from_cycles).
@@ -138,6 +141,7 @@ def ventilatory_from_cycles(
         "Te",
         "BF",
         "VT",
+        "VTe",
         "VT_Ti",
         "VE",
         "PIF",
@@ -259,6 +263,13 @@ def ventilatory_from_cycles(
         else:
             vt = float("nan")
 
+        # Expired volume: expiratory flow is positive
+        vte = (
+            trapz_safe(flow[i_expi : i_next + 1], t[i_expi : i_next + 1])
+            if (has_flow and i_next is not None)
+            else float("nan")
+        )
+
         ve = bf * vt if (np.isfinite(bf) and np.isfinite(vt)) else float("nan")
 
         # Mean inspiratory flow (L/s)
@@ -330,6 +341,7 @@ def ventilatory_from_cycles(
                 "Te": te_duration,
                 "BF": bf,
                 "VT": vt,
+                "VTe": vte,
                 "VT_Ti": vt_ti,
                 "VE": ve,
                 "PIF": pif,

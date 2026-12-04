@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `VTe` column (expired volume, L, integrated from flow between `t_expi` and
+  `t_next_inspi`) in `ventilatory_from_cycles()` and
+  `mechanical_from_cycles()`. `VT`, `VT_Ti` and `VE` are unchanged.
 - New `resp_metrics.effort` module with `effort_from_cycles()`, computing
   per-cycle indices of inspiratory effort from oesophageal, gastric and
   transdiaphragmatic pressures: `dPes`, `dPga`, `dPdi`, `WOB`, `PTPes`,
