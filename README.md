@@ -25,12 +25,17 @@ visually inspected before analysis.
 
 ## Install
 
+With [uv](https://docs.astral.sh/uv/getting-started/installation/):
+
 ```bash
-pip install git+https://github.com/Neures-1158/resp_metrics.git
+uv venv                      # creates .venv
+source .venv/bin/activate    # Windows: .venv\Scripts\activate
+uv pip install git+https://github.com/Neures-1158/resp_metrics.git
 ```
 
-For development: `pip install -e ".[dev]"` (adds pytest, pytest-cov, ruff,
-black, isort, pre-commit, build and twine).
+For development, clone the repository and run `uv pip install -e ".[dev]"`
+instead (adds pytest, pytest-cov, ruff, black, isort, pre-commit, build and
+twine).
 
 ## Quick start
 
@@ -122,7 +127,7 @@ into the `ventilatory` table and also returned as a standalone `effort` table.
 | `TTIdi` | `(mean inspiratory Pdi / Pdi_max) × (Ti / Ttot)` | — |
 | `dPga_exp` | `max(Pga) − Pga[nadir]`, from the nadir to `t_next_inspi` | cmH2O |
 | `PTPga_exp` | `∫ (Pga − Pga[nadir]) dt`, from the nadir to `t_next_inspi` | cmH2O·s·breath⁻¹ |
-| `TTIabd` | `(mean expiratory Pga / Pga_max) × (Te / Ttot)` | — |
+| `TTIabd` | `PTPga_exp / (Pga_max × Ttot)` | — |
 | `pes_artifact` | quality flag: end-expiratory Pdi below `pdi_ee_min` | boolean |
 
 Two reference conventions coexist, and the split is not inspiratory versus

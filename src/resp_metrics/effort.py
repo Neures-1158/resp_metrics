@@ -101,9 +101,9 @@ Notes:
     measured") and points at this signal ("Examination of the Pga signal
     during expiration. This allows detection of phasic expiratory muscle
     activity").
-  - TTIabd = (mean expiratory Pga / Pga_max) x (Te / Ttot), equivalent to
-    PTPga_exp / (Pga_max x Ttot). Like Pdi_max, Pga_max comes from a maximal
-    manoeuvre and must be supplied via `pga_max`, otherwise TTIabd is NaN.
+  - TTIabd = PTPga_exp / (Pga_max x Ttot), i.e. (mean Pga above its nadir over
+    Te / Pga_max) x (Te / Ttot), the interval before the nadir counting as
+    zero. Like Pdi_max, Pga_max comes from a maximal manoeuvre and must be supplied via `pga_max`, otherwise TTIabd is NaN.
   - pes_artifact marks cycles whose end-expiratory Pdi falls below
     `pdi_ee_min`. A relaxed subject cannot have a negative Pdi at rest, since
     Pga exceeds Pes, so such a value means the Pes trace is corrupted at that
@@ -434,8 +434,8 @@ def effort_from_cycles(
                 ptp_pga_exp = trapz_safe(seg_pga_exp - pga[i_rel], exp_t)
 
         # --- Tension-time index of the abdominal (expiratory) muscles ---
-        # TTIabd = (mean expiratory Pga / Pga_max) x (Te / Ttot)
-        #        = PTPga_exp / (Pga_max x Ttot), by analogy with TTIdi.
+        # TTIabd = PTPga_exp / (Pga_max x Ttot), by analogy with TTIdi; Pga is
+        # taken above its expiratory nadir, not as an absolute value.
         tti_abd = (
             (ptp_pga_exp / (pga_max * ttot))
             if (

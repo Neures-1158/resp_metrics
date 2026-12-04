@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   given, so the high-level API is unchanged.
 - Aligned project tooling and documentation with `labchart_txt_parser`.
 - Raised Python support floor to 3.10.
+- Installation and development setup instructions use `uv`.
 - Added blocking Black, isort, Ruff, and package build checks to CI.
 - Switched package `__version__` to `importlib.metadata`.
 - `compute_from_labchart` now accepts `os.PathLike[str]` for the `path`
@@ -76,6 +77,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The negative-VT warning of `ventilatory_from_cycles()` names the actual
   `volume_col` instead of `VolumeResp`.
 - `black`, `isort` and `pre-commit` added to the `dev` extra.
+- The example notebook is rewritten as a guided tour for new users: signal
+  plots with the `INSPI`/`EXPI` markers, how effort indices are measured on a
+  cycle, and the common pitfalls (time offset, BF/VE averaging,
+  `pes_artifact`, malformed comments, `dP_fallback`).
 
 ## [0.1.0] - 2025-01-XX
 
