@@ -13,6 +13,8 @@ It returns a DataFrame with one row per cycle and the following columns:
   - Ti, Te, Ttot: inspiratory, expiratory and total cycle durations (s)
   - BF: breathing frequency (breaths/min)
   - VT: tidal volume (L)
+  - VTe: expired volume (L), flow integrated from t_expi to t_next_inspi;
+        NaN without t_next_inspi. VT_Ti, VE and Cstat are based on VT.
   - VT_Ti: mean inspiratory flow, VT/Ti (L/s)
   - VE: minute ventilation (L/min)
   - PIF, PEF: peak inspiratory/expiratory flow (L/s)
@@ -112,6 +114,7 @@ def mechanical_from_cycles(
         "Te",
         "BF",
         "VT",
+        "VTe",
         "VT_Ti",
         "VE",
         "PIF",
@@ -216,6 +219,12 @@ def mechanical_from_cycles(
             vt = float(volume[i1] - volume[i0])
         else:
             vt = trapz_safe(flow[i0 : i1 + 1], t[i0 : i1 + 1])
+        # Expired volume: expiratory flow is negative, hence the sign flip
+        vte = (
+            -trapz_safe(flow[i_expi : i_next + 1], t[i_expi : i_next + 1])
+            if i_next is not None
+            else float("nan")
+        )
         ve = bf * vt if (np.isfinite(bf) and np.isfinite(vt)) else float("nan")
 
         vt_ti = (
@@ -348,6 +357,7 @@ def mechanical_from_cycles(
                 "Te": te_duration,
                 "BF": bf,
                 "VT": vt,
+                "VTe": vte,
                 "VT_Ti": vt_ti,
                 "VE": ve,
                 "PIF": pif,

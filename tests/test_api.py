@@ -134,6 +134,7 @@ class TestComputeFromLabchartSpontaneous:
             "Ttot",
             "BF",
             "VT",
+            "VTe",
             "VT_Ti",
             "VE",
             "PIF",

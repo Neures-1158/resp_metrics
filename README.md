@@ -78,8 +78,13 @@ See [examples/example_notebook.ipynb](examples/example_notebook.ipynb).
 
 - Spontaneous breathing: inspiration is negative flow.
 - Mechanical ventilation: inspiration is positive flow.
-- Both modes: `BF`, `VT`, `VT_Ti`, `VE`, `Ti`, `Te`, `Ttot`, `Ti_Ttot`, `IE`,
+- Both modes: `BF`, `VT`, `VTe`, `VT_Ti`, `VE`, `Ti`, `Te`, `Ttot`, `Ti_Ttot`, `IE`,
   `PIF` and `PEF`.
+- `VT` is the inspired volume. `VTe` is the expired volume, flow integrated from
+  `t_expi` to `t_next_inspi` (never from `volume_col`), for recordings where the
+  inspiratory flow is unreliable, e.g. under inspiratory loading. `VT_Ti` and
+  `VE` are based on `VT`. A flow zero offset accumulates over the whole
+  expiration, so check that `VT` and `VTe` agree on unloaded breathing.
 - Spontaneous breathing adds `PTP`, `dPmo` and `Pmo_mean` from `pressure_col`.
 - Mechanical ventilation (experimental) adds `PEEP`, `Ppeak`, `Pplat`, `dP`,
   `dP_fallback`, `Cstat`, `R` and `MAP` when signals support them.
