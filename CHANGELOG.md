@@ -28,8 +28,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dPmo` (baseline-referenced inspiratory swing) and `Pmo_mean` (absolute mean
   inspiratory pressure) in `ventilatory_from_cycles()`, both from
   `pressure_col`.
+- Expiratory effort in `effort_from_cycles()`: `dPga_exp`, `PTPga_exp` and
+  `TTIabd`. Pga is referenced to its nadir early in expiration, the relaxed
+  abdominal level, and integrated from that instant to `t_next_inspi`;
+  neither boundary of the window is a resting instant. `TTIabd` needs the new
+  `pga_max` argument, also exposed on `compute_from_labchart()`.
+- `pes_artifact`, a per-cycle quality flag on the oesophageal channel, raised
+  when end-expiratory `Pdi` falls below the new `pdi_ee_min` threshold. It is
+  advisory: nothing is masked or dropped.
 - `Pes_ee`, the end-expiratory oesophageal pressure, in `effort_from_cycles()`.
   Reported as an absolute value; an indirect marker of operating lung volume.
+- `convert_flow_unit()` accepts `mL/s` and `mL/min` (and their spelling
+  variants) in addition to `L/s` and `L/min`.
+- `dP_fallback` column in `mechanical_from_cycles()`, `True` when `dP` falls
+  back to `Ppeak - PEEP` because no plateau was found.
+- Pre-commit configuration.
+- Contributor Covenant Code of Conduct.
 
 ### Fixed
 
@@ -49,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   given, so the high-level API is unchanged.
 - Aligned project tooling and documentation with `labchart_txt_parser`.
 - Raised Python support floor to 3.10.
+- Installation and development setup instructions use `uv`.
 - Added blocking Black, isort, Ruff, and package build checks to CI.
 - Switched package `__version__` to `importlib.metadata`.
 - `compute_from_labchart` now accepts `os.PathLike[str]` for the `path`
@@ -59,13 +74,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declarations.
 - Added `Raises` sections to `ventilatory_from_cycles` and
   `mechanical_from_cycles` docstrings.
-
-### Added
-
-- Added `CLAUDE.md` with comprehensive AI assistant guidance covering architecture,
-  data conventions, scientific invariants, development workflow, and key constraints.
-- Added pre-commit configuration.
-- Added Contributor Covenant Code of Conduct.
+- The negative-VT warning of `ventilatory_from_cycles()` names the actual
+  `volume_col` instead of `VolumeResp`.
+- `black`, `isort` and `pre-commit` added to the `dev` extra.
+- The example notebook is rewritten as a guided tour for new users: signal
+  plots with the `INSPI`/`EXPI` markers, how effort indices are measured on a
+  cycle, and the common pitfalls (time offset, BF/VE averaging,
+  `pes_artifact`, malformed comments, `dP_fallback`).
 
 ## [0.1.0] - 2025-01-XX
 
@@ -82,4 +97,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Mechanics: Cstat, R (when plateau detected)
 - High-level API `compute_from_labchart()` with multi-block support
 - Example scripts and Jupyter notebook
-- 92% test coverage

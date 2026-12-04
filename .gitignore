@@ -68,6 +68,8 @@ cover/
 
 # Local data 
 data/
+# Local validation material (participant recordings): never commit
+validation_gold-MC/
 !examples/data/
 # Duplicate of examples/output/ produced by running the notebook from the repo root
 /output/

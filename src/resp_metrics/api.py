@@ -8,8 +8,8 @@ Workflow:
 1) Load a LabChart .txt export via labchart_parser.LabChartFile
 2) Build cycles from INSPI/EXPI comments
 3) Always compute ventilatory metrics from flow/volume
-4) Compute respiratory effort indices (WOB, swings, PTPs, TTIdi) when a
-   `pes_col` is given
+4) Compute respiratory effort indices (inspiratory and expiratory swings,
+   PTPs, WOB, TTIdi, TTIabd) when a `pes_col` is given
 5) Optionally compute ventilator mechanics (PEEP, Pplat, etc.) if
    `mechanically_ventilated=True` *and* a pressure channel name is given
    *and* the mechanical_vent module is available. (experimental)
@@ -68,6 +68,10 @@ _EFFORT_COLS = [
     "PTPdi",
     "PTPdi_PTPes",
     "TTIdi",
+    "dPga_exp",
+    "PTPga_exp",
+    "TTIabd",
+    "pes_artifact",
 ]
 
 
@@ -83,6 +87,7 @@ def _process_single_block(
     pga_col: str | None,
     pdi_col: str | None,
     pdi_max: float | None,
+    pga_max: float | None,
     mechanically_ventilated: bool,
     insp_label: str,
     expi_label: str,
@@ -114,6 +119,8 @@ def _process_single_block(
         Name of the transdiaphragmatic pressure column.
     pdi_max : float or None
         Maximal transdiaphragmatic pressure (cmH2O) used to normalise TTIdi.
+    pga_max : float or None
+        Maximal gastric pressure (cmH2O) used to normalise TTIabd.
     mechanically_ventilated : bool
         Whether to compute ventilator mechanics.
     insp_label, expi_label : str
@@ -122,6 +129,8 @@ def _process_single_block(
         If provided, save cycles and metrics to CSV files in this directory.
     output_prefix : str or None
         Prefix for output filenames.
+    block_name : str
+        Name written to the ``block_name`` column of every output.
 
     Returns
     -------
@@ -238,6 +247,7 @@ def _process_single_block(
             flow_col=flow_col,
             flow_unit=flow_unit,
             pdi_max=pdi_max,
+            pga_max=pga_max,
         )
         if not eff.empty:
             # Drop the keys already carried by the ventilatory table to avoid
@@ -334,6 +344,7 @@ def compute_from_labchart(
     pga_col: str | None = None,
     pdi_col: str | None = None,
     pdi_max: float | None = None,
+    pga_max: float | None = None,
     mechanically_ventilated: bool = False,
     insp_label: str = "INSPI",
     expi_label: str = "EXPI",
@@ -355,25 +366,30 @@ def compute_from_labchart(
     flow_col : str (required)
         Name of the flow column.
     flow_unit : str, default 'L/min'
-        Unit of the flow signal. Accepted values are 'L/min' and 'L/s'.
+        Unit of the flow signal: 'L/min', 'L/s', 'mL/min' or 'mL/s'
+        (spelling and case variants handled by ``convert_flow_unit``).
     volume_col : str or None, default None
         Name of the volume column (L). If None, VT will be integrated from flow.
     pressure_col : str or None, default None
-        Name of the airway pressure column (cmH2O). Required for PTP calculation
-        and for ventilator mechanics if mechanically_ventilated=True.
+        Name of the airway pressure column (cmH2O). Required for PTP, dPmo and
+        Pmo_mean, and for ventilator mechanics if mechanically_ventilated=True.
     pes_col : str or None, default None
-        Name of the esophageal pressure column (cmH2O). Enables the
-        respiratory effort metrics (WOB, dPes, PTPes, ...). If not provided,
-        none of them are computed.
+        Name of the oesophageal pressure column (cmH2O). Enables the
+        respiratory effort metrics (Pes_ee, dPes, PTPes, WOB, ...). If not
+        provided, none of them are computed, including the gastric ones.
     pga_col : str or None, default None
-        Name of the gastric pressure column (cmH2O). Enables dPga and PTPga,
-        and (with pes_col) the derivation of Pdi as ``Pga - Pes``.
+        Name of the gastric pressure column (cmH2O). Enables the gastric
+        metrics (dPga, PTPga, their ``_corr`` and ``_exp`` variants, TTIabd)
+        and, with pes_col, the derivation of Pdi as ``Pga - Pes``.
     pdi_col : str or None, default None
         Name of a recorded transdiaphragmatic pressure column (cmH2O). When
         omitted, Pdi is derived from ``pga_col - pes_col`` if both are given.
     pdi_max : float or None, default None
         Maximal transdiaphragmatic pressure (cmH2O) measured during a maximal
         manoeuvre. Required to normalise TTIdi; otherwise TTIdi is NaN.
+    pga_max : float or None, default None
+        Maximal gastric pressure (cmH2O) from a maximal expiratory manoeuvre.
+        Required to normalise TTIabd; otherwise TTIabd is NaN.
     mechanically_ventilated : bool, default False
         If True and pressure_col is provided (and ventilator module available),
         compute ventilator mechanics (PEEP, Pplat, dP, Cstat, R, MAP). Otherwise skip.
@@ -393,7 +409,8 @@ def compute_from_labchart(
         For single block (int):
         {
           'meta': metadata dict,
-          'cycles': DataFrame (columns: n_cycle, t_insp, t_expi),
+          'cycles': DataFrame (columns: n_cycle, t_inspi, t_expi,
+                    t_next_inspi),
           'ventilatory': DataFrame (per-cycle ventilatory variables),
           'ventilator': DataFrame or None (per-cycle ventilator mechanics),
           'effort': DataFrame or None (per-cycle respiratory effort indices)
@@ -434,6 +451,7 @@ def compute_from_labchart(
             pga_col=pga_col,
             pdi_col=pdi_col,
             pdi_max=pdi_max,
+            pga_max=pga_max,
             mechanically_ventilated=mechanically_ventilated,
             insp_label=insp_label,
             expi_label=expi_label,
@@ -471,6 +489,7 @@ def compute_from_labchart(
             pga_col=pga_col,
             pdi_col=pdi_col,
             pdi_max=pdi_max,
+            pga_max=pga_max,
             mechanically_ventilated=mechanically_ventilated,
             insp_label=insp_label,
             expi_label=expi_label,

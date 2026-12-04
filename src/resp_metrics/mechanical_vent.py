@@ -8,8 +8,8 @@ This module provides:
 
 It returns a DataFrame with one row per cycle and the following columns:
   - n_cycle: 1-based cycle index
-  - t_inspi: absolute time of inspiration onset
-  - t_expi: absolute time of expiration onset
+  - t_inspi: inspiration onset (s, time_block)
+  - t_expi: expiration onset (s, time_block)
   - Ti, Te, Ttot: inspiratory, expiratory and total cycle durations (s)
   - BF: breathing frequency (breaths/min)
   - VT: tidal volume (L)
@@ -25,6 +25,7 @@ It returns a DataFrame with one row per cycle and the following columns:
         (no inspiratory hold), a fallback value (Ppeak - PEEP) is returned; this
         OVERESTIMATES the true driving pressure as it includes the resistive component.
         Interpretation of fallback dP values requires caution.
+  - dP_fallback: True when dP is the Ppeak - PEEP fallback (boolean)
   - Cstat: static compliance (VT / (Pplat - PEEP), in L/cmH2O) (depends on Pplat)
   - R: airway resistance estimate ((Ppeak - Pplat)/PIF, cmH2O·s/L) (depends on Pplat)
   - MAP: mean airway pressure over the cycle (cmH2O)
@@ -32,6 +33,7 @@ It returns a DataFrame with one row per cycle and the following columns:
 Notes:
   - Flow is assumed to be POSITIVE during inspiration (mechanical ventilation convention).
   - Flow unit can be specified via flow_unit parameter (default: L/min).
+  - Experimental: use with caution in publications.
 """
 
 from __future__ import annotations
@@ -71,9 +73,11 @@ def mechanical_from_cycles(
     pressure_col : str, default 'Pressure'
         Column name for airway pressure signal (cmH2O).
     volume_col : str or None, default 'VolumeResp'
-        Column name for volume signal (L). If None, VT is integrated from flow.
+        Column name for volume signal (L). If None or missing, VT is
+        integrated from flow.
     flow_unit : str, default 'L/min'
-        Unit of the flow signal. Accepted values are 'L/min' and 'L/s'.
+        Unit of the flow signal: 'L/min', 'L/s', 'mL/min' or 'mL/s'
+        (spelling and case variants handled by ``convert_flow_unit``).
     peep_window : float, default 0.20
         Window (seconds) before inspiration to compute PEEP.
     plateau_flow_thresh : float, default 0.05

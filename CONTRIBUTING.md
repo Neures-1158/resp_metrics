@@ -7,12 +7,12 @@ Issues and PRs welcome.
 ```bash
 git clone https://github.com/Neures-1158/resp_metrics.git
 cd resp_metrics
-python -m venv venv && source venv/bin/activate
-pip install -e ".[dev]"
+uv venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+uv pip install -e ".[dev]"
 pre-commit install   # optional but recommended
 ```
 
-Requires Python >=3.10.
+Requires [uv](https://docs.astral.sh/uv/) and Python >=3.10.
 
 ## Workflow
 

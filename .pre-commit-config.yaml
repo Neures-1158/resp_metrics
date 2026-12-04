@@ -1,5 +1,5 @@
 # Pre-commit hooks configuration
-# Install: pip install pre-commit && pre-commit install
+# Install: uv pip install -e ".[dev]" && pre-commit install
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
