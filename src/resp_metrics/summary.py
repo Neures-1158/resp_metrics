@@ -3,9 +3,36 @@
 import numpy as np
 import pandas as pd
 
+_DESCRIPTIVE = (
+    "dPes",
+    "dPga",
+    "dPga_corr",
+    "dPdi",
+    "dPga_exp",
+    "Pes_ee",
+    "Pmo_mean",
+    "VT_minus_VTe",
+    "VTe_VT",
+    "TTIdi",
+    "TTIabd",
+)
+_INTEGRALS = ("PTPes", "PTPga", "PTPga_corr", "PTPdi", "PTPga_exp", "WOB")
+
 
 def summarize_cycles(breaths, by=None):
-    """Summarize supplied rows, optionally grouped by a column or columns."""
+    """Summarize supplied rows, optionally grouped by a column or columns.
+
+    Rates use the summed valid cycle durations. Each effort rate reports its
+    own valid count and covered duration. WOB_per_L is total work estimate / total
+    inspired volume on the same valid, positive-volume breaths. Quality flags
+    remain advisory and all signed pressure-time integrals are retained.
+    """
+    numeric = {
+        column: float
+        for column in ("Ttot", "VT", "VTe", *_DESCRIPTIVE, *_INTEGRALS)
+        if column in breaths
+    }
+    breaths = breaths.astype(numeric)
     group_key = by[0] if isinstance(by, list) and len(by) == 1 else by
     groups = (
         [(None, breaths)] if by is None else breaths.groupby(group_key, dropna=False)
@@ -25,6 +52,51 @@ def summarize_cycles(breaths, by=None):
             BF=60 * len(timed) / duration if duration else np.nan,
             VE=60 * volume["VT"].sum() / volume_duration if volume_duration else np.nan,
         )
+        if "VTe" in timed:
+            expired = timed.loc[np.isfinite(timed["VTe"])]
+            expired_duration = expired["Ttot"].sum()
+            row.update(
+                n_expired=len(expired),
+                expired_duration_s=expired_duration,
+                VE_exp=(
+                    60 * expired["VTe"].sum() / expired_duration
+                    if expired_duration
+                    else np.nan
+                ),
+            )
+        for column in _DESCRIPTIVE:
+            if column in frame:
+                valid = frame.loc[np.isfinite(frame[column]), column]
+                row.update(
+                    {
+                        column + "_n": len(valid),
+                        column + "_mean": valid.mean(),
+                        column + "_median": valid.median(),
+                    }
+                )
+        for column in _INTEGRALS:
+            if column in timed:
+                valid = timed.loc[np.isfinite(timed[column])]
+                covered = valid["Ttot"].sum()
+                row.update(
+                    {
+                        column + "_n": len(valid),
+                        column + "_duration_s": covered,
+                        column
+                        + "_per_min": (
+                            60 * valid[column].sum() / covered if covered else np.nan
+                        ),
+                    }
+                )
+        if "WOB" in volume:
+            valid = volume.loc[np.isfinite(volume["WOB"]) & (volume["VT"] > 0)]
+            litres = valid["VT"].sum()
+            row.update(
+                WOB_per_L=valid["WOB"].sum() / litres if litres else np.nan,
+                WOB_per_L_n=len(valid),
+                WOB_volume_L=litres,
+                WOB_volume_duration_s=valid["Ttot"].sum(),
+            )
         for flag in ("pes_artifact", "dP_fallback"):
             if flag in frame:
                 row[flag + "_count"] = int(frame[flag].fillna(False).sum())

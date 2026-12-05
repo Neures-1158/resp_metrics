@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Expired minute ventilation and inspired/expired volume comparison per cycle.
+- Per-condition effort summaries with metric-specific counts and covered durations.
+- Explicit protocol windows and phase-normalized waveforms with mean, SD and counts.
+- Batch CLI for participant/session tables, per-record settings, replayed reviews,
+  isolated exports, optional templates and failure logs.
+- Mean-cycle and expanded physiological summary views in the Dash interface.
+- Optional local Dash + Plotly review proof of concept (`resp_metrics[review]`).
+  Inspect synchronized full-resolution cycle traces, browse quality flags,
+  record acceptance or motivated exclusions, compare duration-weighted summaries,
+  and export retained cycles. Saved reviews verify source and analysis fingerprints
+  and detect conflicting saves from other browser tabs.
+- Optional `details` output dictionary on `effort_from_cycles()` exposes the
+  exact sample indices and pressure references used by the computation.
+
+
+
 ## [0.2.0]
 
 ### Added

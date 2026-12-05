@@ -31,8 +31,13 @@ Repository = "https://github.com/Neures-1158/resp_metrics"
 Changelog = "https://github.com/Neures-1158/resp_metrics/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Neures-1158/resp_metrics/issues"
 
+[project.scripts]
+resp-metrics-batch = "resp_metrics.batch:main"
+resp-metrics-review = "resp_metrics.review:main"
+
 [project.optional-dependencies]
 plot = ["matplotlib>=3.5"]
+review = ["dash>=3.0,<5", "plotly>=6,<7"]
 dev = [
   "pytest>=7",
   "pytest-cov>=4.0",
@@ -43,6 +48,9 @@ dev = [
   "twine>=5.0",
   "build>=1.0",
 ]
+
+[tool.setuptools.package-data]
+resp_metrics = ["review_assets/*.css"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

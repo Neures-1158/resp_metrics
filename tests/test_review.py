@@ -1,0 +1,365 @@
+"""Scientific overlays, replay safety, and the actual Dash callback endpoints."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("dash")
+pytest.importorskip("plotly")
+
+from resp_metrics import effort_from_cycles  # noqa: E402
+from resp_metrics.review import create_app  # noqa: E402
+from resp_metrics.review_data import ReviewData  # noqa: E402
+from resp_metrics.review_plot import (  # noqa: E402
+    autoscale_visible,
+    cycle_figure,
+    envelope_indices,
+    overview_figure,
+)
+
+DATA = Path(__file__).resolve().parents[1] / "examples/data"
+
+
+@pytest.fixture(scope="module")
+def recording():
+    return ReviewData(
+        DATA / "labchart_file_pressures.example.txt",
+        flow_col="flow",
+        pressure_col="Pmo",
+        pes_col="Pes",
+        pga_col="Pga",
+    )
+
+
+def test_exact_pressure_references(effort_signal_df, effort_cycles_for_signal):
+    details = {999: {}}
+    metrics = effort_from_cycles(
+        effort_signal_df, effort_cycles_for_signal, details=details
+    )
+    assert 999 not in details
+    t = effort_signal_df["time_block"].to_numpy()
+    for row in metrics.to_dict("records"):
+        ref = details[row["n_cycle"]]
+        window = slice(ref["inspi_index"], ref["expi_index"] + 1)
+        drop = ref["Pes_baseline"] - effort_signal_df["Pes"].to_numpy()[window]
+        assert row["Pes_ee"] == ref["Pes_baseline"]
+        assert np.trapezoid(drop, t[window]) == pytest.approx(row["PTPes"])
+    empty = effort_from_cycles(
+        effort_signal_df.iloc[:0], effort_cycles_for_signal, details=details
+    )
+    assert empty.empty and details == {}
+
+
+def test_review_roundtrip_and_conflicts(recording, tmp_path):
+    path = tmp_path / "review.json"
+    state = recording.load(path)
+    state["decisions"]["1:7"] = {"status": "excluded", "reason": "swallow"}
+    saved = recording.save(path, state)
+    assert recording.load(path) == saved
+    assert len(recording.selected(1, saved["decisions"])) == 43
+    assert recording.summary(1, saved["decisions"]).iloc[1]["n_cycles"] == 43
+    with pytest.raises(ValueError, match="changed"):
+        recording.save(path, state)
+    assert not list(tmp_path.glob("*.lock"))
+    path.with_name(path.name + ".lock").touch()
+    with pytest.raises(ValueError, match="in progress"):
+        recording.save(path, saved)
+
+
+def test_reject_incompatible_or_invalid_reviews(recording, tmp_path):
+    path = tmp_path / "review.json"
+    for decisions in (
+        {"1:7": {"status": "excluded", "reason": ""}},
+        {"1:7": {"status": "bad"}},
+        {"999:7": {"status": "accepted"}},
+    ):
+        with pytest.raises(ValueError):
+            recording.document(decisions)
+    document = recording.document({})
+    document["analysis_fingerprint"] = "different settings"
+    path.write_text(json.dumps(document))
+    with pytest.raises(ValueError, match="does not match"):
+        recording.load(path)
+    path.write_text("{broken")
+    with pytest.raises(ValueError, match="valid JSON"):
+        recording.load(path)
+
+
+def test_plot_windows_and_envelope(recording):
+    fig = cycle_figure(recording, 1, 7, ["Flow", "Pes", "Pga", "Pdi"])
+    ref = recording.details[1][7]
+    pes_fill = [
+        trace
+        for trace in fig.data
+        if trace.type == "scatter" and trace.fill == "tonexty"
+    ][0]
+    t = recording.frames[1]["time_block"].to_numpy()
+    assert pes_fill.x[0] == t[ref["inspi_index"]]
+    assert pes_fill.x[-1] == t[ref["expi_index"]]
+    corrected = cycle_figure(recording, 1, 7, ["Pga"], "nadir")
+    assert len([trace for trace in corrected.data if trace.fill == "tonexty"]) == 2
+    assert cycle_figure(recording, 1, None, []).layout.annotations
+    assert overview_figure(recording, 1, 7).data
+    values = np.zeros(50000)
+    values[173] = 100
+    values[228] = -100
+    values[350] = np.nan
+    indices = envelope_indices(values)
+    assert {0, 173, 228, 350, 49999}.issubset(set(indices))
+    assert len(indices) <= 1800
+
+
+def invoke(app, output, inputs, state=None, changed=None):
+    """Exercise Dash's serialization and callback context through HTTP."""
+    key = next(key for key in app.callback_map if output in key)
+    callback = app.callback_map[key]
+    outputs = callback["output"]
+    if isinstance(outputs, list):
+        outputs = [
+            {"id": out.component_id, "property": out.component_property}
+            for out in outputs
+        ]
+    else:
+        outputs = {"id": outputs.component_id, "property": outputs.component_property}
+    payload = dict(
+        output=key,
+        outputs=outputs,
+        inputs=[dict(id=k, property=p, value=v) for k, p, v in inputs],
+        state=[dict(id=k, property=p, value=v) for k, p, v in (state or [])],
+        changedPropIds=[changed or f"{inputs[0][0]}.{inputs[0][1]}"],
+    )
+    response = app.server.test_client().post("/_dash-update-component", json=payload)
+    assert response.status_code == 200, response.data.decode()[:1000]
+    return response.json["response"]
+
+
+def test_dash_selection_save_reload_export(recording, tmp_path):
+    path = tmp_path / "review.json"
+    app = create_app(recording, path)
+    client = app.server.test_client()
+    assert client.get("/").status_code == 200
+    assert client.get("/_dash-layout").status_code == 200
+    assert client.get("/assets/review.css").status_code == 200
+    changed = invoke(app, "cycle.options", [("block", "value", 1)])
+    assert changed["cycle"]["value"] == 1
+    state = recording.load(path)
+    buttons = [
+        (k, "n_clicks", 1)
+        for k in (
+            "accept-cycle",
+            "exclude-cycle",
+            "reset-cycle",
+            "save-review",
+            "reload-review",
+        )
+    ]
+
+    def decision(trigger, reason="swallow"):
+        return invoke(
+            app,
+            "review-state.data",
+            buttons,
+            [
+                ("block", "value", 1),
+                ("cycle", "value", 7),
+                ("reason", "value", reason),
+                ("review-state", "data", state),
+            ],
+            trigger + ".n_clicks",
+        )
+
+    assert (
+        "requires a reason" in decision("exclude-cycle", "")["save-status"]["children"]
+    )
+    state = decision("exclude-cycle")["review-state"]["data"]
+    assert state["decisions"]["1:7"]["status"] == "excluded"
+    summary = invoke(
+        app,
+        "summary.children",
+        [("review-state", "data", state), ("block", "value", 1)],
+    )
+    assert "1 excluded" in summary["selection-count"]["children"]
+    table = invoke(
+        app,
+        "cycle-table.children",
+        [
+            ("block", "value", 1),
+            ("cycle-filter", "value", "excluded"),
+            ("cycle-order", "value", "VT"),
+            ("review-state", "data", state),
+            ("cycle", "value", 7),
+        ],
+    )
+    assert table["cycle-count"]["children"] == "1 shown"
+    state = decision("save-review")["review-state"]["data"]
+    assert path.exists()
+    assert decision("reload-review")["review-state"]["data"] == state
+    exported = invoke(
+        app,
+        "csv-download.data",
+        [("export-csv", "n_clicks", 1)],
+        [("block", "value", 1), ("review-state", "data", state)],
+    )
+    assert "reviewed_block1.csv" in exported["csv-download"]["data"]["filename"]
+    figures = invoke(
+        app,
+        "overview.figure",
+        [
+            ("block", "value", 1),
+            ("cycle", "value", 7),
+            ("channels", "value", ["Flow", "Pes", "Pga", "Pdi"]),
+            ("pga-reference", "value", "nadir"),
+            ("autoscale", "n_clicks", 0),
+            ("trace-view", "value", "cycle"),
+            ("review-state", "data", state),
+        ],
+        [("signals", "relayoutData", None)],
+    )
+    assert figures["signals"]["figure"]["data"]
+    assert figures["measurements"]["children"]
+    display = invoke(
+        app,
+        "reason.value",
+        [("block", "value", 1), ("cycle", "value", 7), ("review-state", "data", state)],
+    )
+    assert display["reason"]["value"] == "swallow"
+    state = decision("accept-cycle")["review-state"]["data"]
+    assert state["decisions"]["1:7"]["status"] == "accepted"
+    state = decision("reset-cycle")["review-state"]["data"]
+    assert "1:7" not in state["decisions"]
+
+
+@pytest.mark.parametrize(
+    "filename,options",
+    [
+        ("labchart_file_vs.example.txt", dict(flow_col="Flow")),
+        (
+            "labchart_file.example.txt",
+            dict(
+                flow_col="Flow",
+                flow_unit="L/min",
+                pressure_col="Pressure",
+                mechanically_ventilated=True,
+            ),
+        ),
+    ],
+)
+def test_other_recordings(filename, options, tmp_path):
+    data = ReviewData(DATA / filename, block=1, **options)
+    assert cycle_figure(data, 1, 1, data.channels[1]).data
+    assert (
+        create_app(data, tmp_path / "review.json")
+        .server.test_client()
+        .get("/_dash-layout")
+        .status_code
+        == 200
+    )
+
+
+def test_navigation_callback(recording, tmp_path):
+    app = create_app(recording, tmp_path / "review.json")
+    pattern = '{"index":["ALL"],"type":"choose-cycle"}'
+    inputs = [
+        ("previous", "n_clicks", 1),
+        ("next", "n_clicks", 1),
+        (pattern, "n_clicks", [0, 1]),
+        ("overview", "clickData", {"points": [{"x": 37.0}]}),
+    ]
+    state = [
+        ("block", "value", 1),
+        ("cycle", "value", 1),
+        (
+            pattern,
+            "id",
+            [
+                {"index": 1, "type": "choose-cycle"},
+                {"index": 7, "type": "choose-cycle"},
+            ],
+        ),
+    ]
+    assert (
+        invoke(app, "cycle.value@", inputs, state, "next.n_clicks")["cycle"]["value"]
+        == 2
+    )
+    assert (
+        invoke(app, "cycle.value@", inputs, state, "previous.n_clicks")["cycle"][
+            "value"
+        ]
+        == 1
+    )
+    assert (
+        invoke(app, "cycle.value@", inputs, state, "overview.clickData")["cycle"][
+            "value"
+        ]
+        == 7
+    )
+    clicked = '{"index":7,"type":"choose-cycle"}.n_clicks'
+    assert invoke(app, "cycle.value@", inputs, state, clicked)["cycle"]["value"] == 7
+
+
+def test_autoscale_visible_time_window(recording):
+    figure = cycle_figure(recording, 1, 7, ["Flow", "Pes", "Pga"])
+    scaled = autoscale_visible(
+        figure, {"xaxis3.range[0]": 38.0, "xaxis3.range[1]": 39.0}, 1
+    )
+    assert tuple(scaled.layout.xaxis.range) == (38.0, 39.0)
+    assert all(
+        scaled.layout[key].autorange is False for key in ("yaxis", "yaxis2", "yaxis3")
+    )
+    frame = recording.frames[1]
+    pes = frame.loc[frame["time_block"].between(38, 39), "Pes"]
+    assert scaled.layout.yaxis2.range[0] < pes.min()
+    assert scaled.layout.yaxis2.range[1] > pes.max()
+    assert scaled.layout.yaxis2.uirevision == "amplitude-1"
+
+
+def test_channel_order_is_stable_when_toggled(recording):
+    figure = cycle_figure(recording, 1, 7, ["Pdi", "Pes", "Pga", "Airway", "Flow"])
+    names = [trace.name for trace in figure.data if trace.type == "scattergl"]
+    assert names == ["Flow", "Pmo", "Pes", "Pga", "Pdi"]
+
+
+def test_mean_view_and_new_summary_callback(recording, tmp_path):
+    app = create_app(recording, tmp_path / "review.json")
+    state = recording.load(tmp_path / "review.json")
+    state["decisions"]["1:7"] = {"status": "excluded", "reason": "test"}
+    response = invoke(
+        app,
+        "overview.figure",
+        [
+            ("block", "value", 1),
+            ("cycle", "value", 7),
+            ("channels", "value", ["Flow", "Pes"]),
+            ("pga-reference", "value", "baseline"),
+            ("autoscale", "n_clicks", 0),
+            ("trace-view", "value", "mean"),
+            ("review-state", "data", state),
+        ],
+        [("signals", "relayoutData", None)],
+        changed="trace-view.value",
+    )
+    assert response["signals"]["figure"]["layout"]["uirevision"] == "mean-1"
+    summary = invoke(
+        app,
+        "summary.children",
+        [("review-state", "data", state), ("block", "value", 1)],
+    )
+    assert "PTPes / min" in json.dumps(summary["effort-summary"]["children"])
+    layout = app.server.test_client().get("/_dash-layout").json
+
+    def ids(node):
+        if isinstance(node, list):
+            return [item for child in node for item in ids(child)]
+        if isinstance(node, dict):
+            props = node.get("props", {})
+            own = [props["id"]] if isinstance(props.get("id"), str) else []
+            return own + ids(props.get("children", []))
+        return []
+
+    present = set(ids(layout))
+    for callback in app.callback_map.values():
+        outputs = callback["output"]
+        for output in outputs if isinstance(outputs, list) else [outputs]:
+            assert output.component_id in present

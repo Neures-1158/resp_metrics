@@ -1,0 +1,7 @@
+{
+  "flow_col": "flow",
+  "pressure_col": "Pmo",
+  "pes_col": "Pes",
+  "pga_col": "Pga",
+  "pdi_col": "Pdi"
+}

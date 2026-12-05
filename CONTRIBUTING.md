@@ -8,7 +8,7 @@ Issues and PRs welcome.
 git clone https://github.com/Neures-1158/resp_metrics.git
 cd resp_metrics
 uv venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-uv pip install -e ".[dev]"
+uv pip install -e ".[dev,review]"
 pre-commit install   # optional but recommended
 ```
 
@@ -51,3 +51,5 @@ wheel into a clean environment and checks a public recording.
 Version 0.2.0 requires reviewing channel and unit errors and migrating CSV
 consumers to `result["run_dir"]`. See [the migration guide](docs/migration.md).
 Keep the package version and CITATION.cff version aligned for each release.
+
+The `review` extra enables the optional Dash tests and their HTTP callback checks.

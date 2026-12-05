@@ -1,0 +1,4 @@
+source,participant,session,condition,windows,options_file
+../data/labchart_file_vs.example.txt,example-spontaneous,baseline,,windows.csv,
+../data/labchart_file_pressures.example.txt,example-pressures,loaded,loaded breathing,,pressures.json
+../data/labchart_file.example.txt,example-mechanical,ventilated,mechanical ventilation,,mechanical.json

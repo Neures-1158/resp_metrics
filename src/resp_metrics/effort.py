@@ -150,6 +150,7 @@ def effort_from_cycles(
     pdi_max: float | None = None,
     pga_max: float | None = None,
     pdi_ee_min: float = -5.0,
+    details: dict | None = None,
     block: int | str | None = None,
     block_name: str | None = None,
 ) -> pd.DataFrame:
@@ -198,6 +199,10 @@ def effort_from_cycles(
     pdi_ee_min : float, default -5.0
         Lowest plausible end-expiratory Pdi (cmH2O). Below it, ``pes_artifact``
         is set. Pdi unavailable leaves the flag missing rather than False.
+    details : dict or None, default None
+        Optional output dictionary populated with sample indices and reference
+        pressures used in each cycle. Existing entries are cleared. Keys are
+        cycle numbers. This supports plotting the exact computation windows.
     block : int or str or None, default None
         Optional block identifier to prepend as a ``block`` column.
     block_name : str or None, default None
@@ -217,6 +222,8 @@ def effort_from_cycles(
         ``cycles_df`` is missing ``t_inspi``, ``t_expi``, or
         ``t_next_inspi``.
     """
+    if details is not None:
+        details.clear()
     all_columns = [
         "n_cycle",
         "t_inspi",
@@ -359,6 +366,9 @@ def effort_from_cycles(
             ptp_pes = float("nan")
             wob = float("nan")
 
+        i_nadir = None
+        i_rel = None
+
         # --- Gastric pressure: rises during inspiratory effort ---
         if has_pga:
             pga_base = _baseline_before(t, pga, ti, baseline_window, i_insp)
@@ -465,6 +475,20 @@ def effort_from_cycles(
             pes_artifact = bool(pdi_base < pdi_ee_min)
         else:
             pes_artifact = pd.NA
+
+        if details is not None:
+            details[int(row["n_cycle"])] = {
+                "inspi_index": i_insp,
+                "expi_index": i_expi,
+                "next_inspi_index": i_next,
+                "baseline_start": max(float(t[0]), ti - baseline_window),
+                "baseline_end": ti,
+                "Pes_baseline": pes_ee,
+                "Pga_baseline": pga_base if has_pga else float("nan"),
+                "Pdi_baseline": pdi_base,
+                "pga_nadir_index": i_nadir,
+                "pga_exp_nadir_index": i_rel,
+            }
 
         rows.append(
             {

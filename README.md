@@ -159,3 +159,33 @@ chooses exclusions explicitly. [Migration and provenance](docs/migration.md)
 Three cycles from the distributed recordings have independent decimal
 calculations using raw samples and the Python standard library.
 [Reference calculations](scripts/reference_cycles.py) · [Expected results](docs/references.md)
+
+
+## Local review proof of concept
+
+Install the optional interface from a checkout and launch an included recording.
+
+```bash
+uv pip install -e ".[review]"
+resp-metrics-review --demo pressures
+```
+
+Open <http://127.0.0.1:8050>. Select a cycle, inspect synchronized signals and
+pressure integration windows, and accept or exclude it with a reason. Save the
+review to resume it later. The summary updates from the retained cycles.
+[Usage and current limits](docs/review.md)
+
+
+## Experimental protocols and series
+
+Summaries now include expired ventilation, available effort rates per minute,
+work estimates per litre and descriptive pressure statistics. Use
+`assign_conditions()` for complete breaths inside protocol windows and
+`average_cycles()` for phase-normalized means and dispersion.
+[Definitions and Python examples](docs/analysis.md)
+
+```bash
+resp-metrics-batch examples/batch/recordings.csv --config examples/batch/analysis.json --template-channel Flow --output output/batch
+```
+
+[Batch inputs, outputs and replaying saved reviews](docs/batch.md)
