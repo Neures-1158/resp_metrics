@@ -1,43 +1,42 @@
-# Resp Metrics
+# resp_metrics
+
+**Breath-by-breath analysis for respiratory physiology research**
 
 [![CI](https://github.com/Neures-1158/resp_metrics/actions/workflows/ci.yml/badge.svg)](https://github.com/Neures-1158/resp_metrics/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![MIT license](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Cycle-by-cycle respiratory metrics from ADInstruments LabChart text exports.
-`resp_metrics` builds on
-[labchart_parser](https://github.com/Neures-1158/labchart_txt_parser).
+`resp_metrics` is an open-source Python package built by respiratory physiology
+researchers at NEURES for the research community. It turns annotated
+ADInstruments LabChart exports into one row per breath, with measurements of
+ventilation, respiratory effort, and, for suitable recordings, ventilator mechanics.
 
-## Export from LabChart
+Breath timing comes from the inspiration and expiration markers you place after
+reviewing the traces. Every result can be traced back to the marked cycle.
 
-<img src="img/lc_signal_export.png" width="300" alt="LabChart export dialog">
+[Quick start](#quick-start) · [Example notebook](examples/example_notebook.ipynb) · [Metric definitions](docs/metrics.md) · [Contribute](#contribute)
 
-Set time display to **"Start from Block"** before exporting, and make sure **"Block header"** is ticked.
-All output times (`t_inspi`, `t_expi`, ...) are counted from the first sample
-of the block, so they are shifted from the LabChart display when the export
-starts at a negative time.
+![Respiratory flow for one spontaneous breath, with negative flow during inspiration and positive flow during expiration.](img/annotated-breath.png)
 
-Respiratory cycles are read from user-placed `INSPI` and `EXPI` comments. No
-automatic breath detection is performed. This is deliberate so signals are
-visually inspected before analysis.
-
-<img src="img/lc_inspi-expi_comments.png" width="500" alt="LabChart respiratory cycle comments">
-
-## Install
-
-With [uv](https://docs.astral.sh/uv/getting-started/installation/):
-
-```bash
-uv venv                      # creates .venv
-source .venv/bin/activate    # Windows: .venv\Scripts\activate
-uv pip install git+https://github.com/Neures-1158/resp_metrics.git
-```
-
-For development, clone the repository and run `uv pip install -e ".[dev]"`
-instead (adds pytest, pytest-cov, ruff, black, isort, pre-commit, build and
-twine).
+*One breath from the included recording. The two `INSPI` markers bound the cycle,
+and the `EXPI` marker separates inspiration from expiration.*
 
 ## Quick start
+
+With Python 3.10+, Git, and [uv](https://docs.astral.sh/uv/getting-started/installation/),
+clone the repository to get the package and the example recordings.
+
+```bash
+git clone https://github.com/Neures-1158/resp_metrics.git
+cd resp_metrics
+uv venv
+uv pip install .
+source .venv/bin/activate
+```
+
+On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`.
+
+Run this Python example from the repository root.
 
 ```python
 from resp_metrics import compute_from_labchart
@@ -47,212 +46,116 @@ result = compute_from_labchart(
     block=1,
     flow_col="Flow",
     flow_unit="L/s",
-    volume_col=None,
-    pressure_col="Pressure",
-    mechanically_ventilated=False,
 )
 
-result["cycles"].head()
-result["ventilatory"].head()
+breaths = result["ventilatory"]
+columns = ["n_cycle", "BF", "VT", "VTe", "VE"]
+print(breaths[columns].head(3).round(2).to_string(index=False))
 ```
 
-Lower-level functions are available for custom pipelines:
+| Breath | Breathing frequency (breaths/min) | Inspired volume (L) | Expired volume (L) | Minute ventilation (L/min) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 16.85 | 0.32 | 0.33 | 5.47 |
+| 2 | 16.39 | 0.33 | 0.34 | 5.35 |
+| 3 | 17.05 | 0.31 | 0.32 | 5.23 |
 
-```python
-from labchart_parser import LabChartFile
-from resp_metrics import cycles_from_comments, ventilatory_from_cycles
+The [example notebook](examples/example_notebook.ipynb) walks through spontaneous
+breathing, loaded breathing with respiratory pressure measurements, and mechanical
+ventilation. It plots the traces and markers and shows how to review outliers.
 
-lc = LabChartFile.from_file("data/recording.txt")
-cycles = cycles_from_comments(lc.comments, block=1)
-metrics = ventilatory_from_cycles(
-    lc.get_block_df(1),
-    cycles,
-    flow_col="Flow",
-    flow_unit="L/s",
-)
-```
+## What you can measure
 
-See [examples/example_notebook.ipynb](examples/example_notebook.ipynb).
-
-## Metrics
-
-- Spontaneous breathing: inspiration is negative flow.
-- Mechanical ventilation: inspiration is positive flow.
-- Both modes: `BF`, `VT`, `VTe`, `VT_Ti`, `VE`, `Ti`, `Te`, `Ttot`, `Ti_Ttot`, `IE`,
-  `PIF` and `PEF`.
-- `VT` is the inspired volume. `VTe` is the expired volume, flow integrated from
-  `t_expi` to `t_next_inspi` (never from `volume_col`), for recordings where the
-  inspiratory flow is unreliable, e.g. under inspiratory loading. `VT_Ti` and
-  `VE` are based on `VT`. A flow zero offset accumulates over the whole
-  expiration, so check that `VT` and `VTe` agree on unloaded breathing.
-- Spontaneous breathing adds `PTP`, `dPmo` and `Pmo_mean` from `pressure_col`.
-- Mechanical ventilation (experimental) adds `PEEP`, `Ppeak`, `Pplat`, `dP`,
-  `dP_fallback`, `Cstat`, `R` and `MAP` when signals support them.
-
-### Aggregating rate metrics
-
-`BF` and `VE` are instantaneous per-breath values (`BF = 60 / Ttot`,
-`VE = BF × VT`). Averaging them across a block **overestimates** the true
-rate, because the mean of reciprocals exceeds the reciprocal of the mean.
-Aggregate from the durations instead:
-
-```python
-bf = 60 / df["Ttot"].mean()                  # breaths/min over the block
-ve = df["VT"].sum() / (df["Ttot"].sum() / 60)  # L/min over the block
-```
-
-Cycles are contiguous (`Ttot` runs from one inspiration onset to the next),
-so `Ttot.sum()` is the covered duration and both expressions are exact.
-
-The error scales roughly as the squared coefficient of variation of `Ttot`:
-about 2% on a regular recording (`CV` ≈ 13%), but 9–16% when breathing is
-irregular (`CV` 30–40%). A rolling window over *k* breaths shrinks the bias as
-`1/k` but costs *k−1* cycles per block, so it is worth using for smoothing a
-trend, not for computing a block mean.
+- **Ventilatory pattern.** Breath timing, breathing frequency, inspired and expired
+  volumes, minute ventilation, and peak flows. For spontaneous breathing, a mouth
+  pressure channel adds pressure swing, mean inspiratory pressure, and a
+  pressure–time product.
+- **Respiratory effort.** Oesophageal, gastric, and transdiaphragmatic pressures
+  support pressure swings, pressure–time products, and diaphragm and abdominal
+  tension–time indices. Oesophageal pressure and flow support a work-of-breathing
+  estimate. [Inputs and definitions](#respiratory-effort-pes--pga--pdi)
+- **Ventilator mechanics (experimental).** With positive inspiratory flow and an
+  airway pressure channel, set `mechanically_ventilated=True` to estimate PEEP,
+  peak and plateau pressure, driving pressure, compliance, resistance, and mean
+  airway pressure. [Requirements and limitations](docs/metrics.md#ventilator-mechanics-experimental)
 
 ### Respiratory effort (Pes / Pga / Pdi)
 
-Pass `pes_col` (and optionally `pga_col`, `pdi_col`, `pdi_max`, `pga_max`) to
-add per-cycle indices of inspiratory and expiratory effort. They are merged
-into the `ventilatory` table and also returned as a standalone `effort` table.
+Supply `pes_col` to enable effort metrics and add `pga_col` for gastric metrics.
+Supply `pdi_col` for a recorded Pdi channel or let the package derive Pdi from
+`Pga − Pes`. The [effort metric definitions](docs/metrics.md#respiratory-effort)
+give the reference pressures, integration windows, and quality flag.
 
-| Metric | Definition | Unit |
-| --- | --- | --- |
-| `Pes_ee` | end-expiratory Pes, absolute (indirect marker of operating lung volume) | cmH2O |
-| `dPes` | `Pes_baseline − min(Pes)` | cmH2O |
-| `dPga` | `max(Pga) − Pga_baseline` | cmH2O |
-| `dPga_corr` | `max(Pga) − Pga[nadir]`, from the nadir to `t_expi` | cmH2O |
-| `dPdi` | `max(Pdi) − Pdi_baseline` | cmH2O |
-| `WOB` | `∫ (Pes_baseline − Pes) × (−Flow) dt`, work of breathing | J |
-| `PTPes` | `∫ (Pes_baseline − Pes) dt` | cmH2O·s·breath⁻¹ |
-| `PTPga` | `∫ (Pga − Pga_baseline) dt` | cmH2O·s·breath⁻¹ |
-| `PTPga_corr` | `∫ (Pga − Pga[nadir]) dt`, from the nadir to `t_expi` | cmH2O·s·breath⁻¹ |
-| `PTPdi` | `∫ (Pdi − Pdi_baseline) dt` | cmH2O·s·breath⁻¹ |
-| `PTPdi_PTPes` | `PTPdi / PTPes`, diaphragmatic contribution to the effort | — |
-| `TTIdi` | `(mean inspiratory Pdi / Pdi_max) × (Ti / Ttot)` | — |
-| `dPga_exp` | `max(Pga) − Pga[nadir]`, from the nadir to `t_next_inspi` | cmH2O |
-| `PTPga_exp` | `∫ (Pga − Pga[nadir]) dt`, from the nadir to `t_next_inspi` | cmH2O·s·breath⁻¹ |
-| `TTIabd` | `PTPga_exp / (Pga_max × Ttot)` | — |
-| `pes_artifact` | quality flag: end-expiratory Pdi below `pdi_ee_min` | boolean |
+## Export from LabChart
 
-Two reference conventions coexist, and the split is not inspiratory versus
-expiratory:
+1. Inspect the flow trace and mark the onset of inspiration with `INSPI` and
+   the onset of expiration with `EXPI`. A complete cycle needs the next
+   `INSPI` marker. [Example LabChart annotations](img/lc_inspi-expi_comments.png)
+2. Set the LabChart time display to **Start from Block** and export as text with
+   **Block header** selected. [Export settings](img/lc_signal_export.png)
+3. In Python, specify the channel names and flow unit. Inspiratory flow is
+   **negative for spontaneous breathing** and **positive for mechanical
+   ventilation**. Pressure channels must be in cmH₂O and volume in litres.
 
-- **Baseline-referenced** — `dPes`, `dPga`, `dPdi`, `WOB`, `PTPes`, `PTPga`,
-  `PTPdi`. Computed over `[t_inspi, t_expi]` and referenced to the median of
-  the `baseline_window` preceding inspiration onset (0.2 s by default), i.e.
-  the resting end-expiratory level. `Pes_ee` is that baseline itself.
-- **Nadir-referenced** — `dPga_corr`, `PTPga_corr`, `dPga_exp`, `PTPga_exp`.
-  Computed *from the Pga nadir* to the end of the phase, and referenced to
-  Pga at that instant. The nadir is searched over the first `pga_nadir_frac`
-  of the phase: `[t_inspi, t_expi]` for the inspiratory pair,
-  `[t_expi, t_next_inspi]` for the expiratory pair.
+Timestamps are in seconds from the first sample of each block. Account for that
+offset when comparing the output with a LabChart display that starts at a negative
+time. LabChart text files are read with [labchart_parser](https://github.com/Neures-1158/labchart_txt_parser).
 
-`TTIdi` and `TTIabd` additionally divide by `Ttot`, so they span the whole
-cycle. `Pdi` is read from `pdi_col` when given, otherwise derived as
-`Pga − Pes`. Definitions follow the
-[ATS/ERS Statement on Respiratory Muscle Testing](https://www.atsjournals.org/doi/10.1164/rccm.166.4.518)
-(*Am J Respir Crit Care Med* 2002;166:518-624) and the
-[ERS statement on respiratory muscle testing at rest and during exercise](https://publications.ersnet.org/content/erj/53/6/1801214)
-(Laveneziana et al., *Eur Respir J* 2019;53:1801214).
+## Working with the results
 
-`baseline_window`, `pga_nadir_frac` and `pdi_ee_min` are arguments of
-`effort_from_cycles()`; `compute_from_labchart()` uses their defaults.
+`result["cycles"]` contains the marker timestamps. `result["ventilatory"]`
+contains the per-breath measurements, with additional `effort` and `ventilator`
+tables available when requested. Use `block=None` to process all blocks and
+`output_dir="results"` to save a CSV per table and block in a unique execution folder.
+The folder is returned as `result["run_dir"]` and includes `manifest.json`.
+[Example CSVs](examples/output)
+
+For a period summary, calculate breathing frequency and minute ventilation from
+the total time and volume of the included breaths.
+[Aggregation formulas](docs/metrics.md#summarising-a-period)
+
+## Contribute
+
+If you use `resp_metrics` in your research, we’d like to hear what you measured
+and where the workflow could be clearer. Questions, corrections to metric
+definitions, and examples from other protocols are welcome.
+[GitHub Issues](https://github.com/Neures-1158/resp_metrics/issues) · [Contributing guide](CONTRIBUTING.md)
+
+Maintained by NEURES (Experimental and Clinical Respiratory Neurophysiology).
+The lead maintainer is Damien Bachasson.
+[Lab](https://sante.sorbonne-universite.fr/structures-de-recherche/neurophysiologie-respiratoire-experimentale-et-clinique) · [ORCID](https://orcid.org/0000-0001-6335-9916)
+
+## Cite the software
+
+If you use `resp_metrics` in a publication, cite the software repository and
+report the commit SHA used for the analysis.
+
+> Bachasson, D. _resp_metrics_ [Computer software].
+> [Neures-1158/resp_metrics](https://github.com/Neures-1158/resp_metrics).
+
+Released under the [MIT license](LICENSE).
+
+
+## Review and summarise an analysis
+
+`result["qc"]` lists annotations to review with LabChart and block-relative
+timestamps. `result["qc_summary"]` gives counts per block, including incomplete
+cycles and available quality flags. For a multi-block call, these are dictionaries
+indexed by block.
 
 ```python
-from resp_metrics import compute_from_labchart
+from resp_metrics import summarize_cycles
 
-res = compute_from_labchart(
-    "examples/data/labchart_file_pressures.example.txt",
-    block=1,
-    flow_col="flow",
-    flow_unit="L/s",
-    volume_col=None,
-    pressure_col="Pmo",
-    pes_col="Pes",
-    pga_col="Pga",
-    pdi_col="Pdi",
-    pdi_max=97.0,  # cmH2O, measured during a maximal inspiratory manoeuvre
-    pga_max=110.0,  # cmH2O, measured during a maximal expiratory manoeuvre
-)
-res["effort"].head()
+print(result["qc_summary"])
+print(summarize_cycles(result["ventilatory"]))
 ```
 
-## Limitations
+Add a `condition` column to selected breaths and use
+`summarize_cycles(breaths, by="condition")` for grouped summaries.
+Counts, covered durations, BF and VE use the supplied rows. The researcher
+chooses exclusions explicitly. [Migration and provenance](docs/migration.md)
 
-- `Pplat`, `Cstat`, and `R` require a low-flow inspiratory plateau.
-- If `Pplat` is unavailable, `dP = Ppeak - PEEP` is a fallback and
-  overestimates true driving pressure.
-- `dPmo` (swing) and `Pmo_mean` (mean) come from `pressure_col`. Under
-  inspiratory threshold loading that channel carries the applied load, which is
-  why they sit with the ventilatory pattern rather than the effort indices.
-  `dPmo` is referenced to the pre-inspiratory baseline and is immune to a DC
-  offset; `Pmo_mean` is absolute, matching the average inspiratory mouth
-  pressure (`PM`) reported by
-  [Bird et al.](https://doi.org/10.1016/j.chest.2024.04.026)
-  (*Chest* 2024;166:821-834), so comparing it with `PTP`/`Ti` reveals an
-  offset on the channel.
-- `WOB` requires oesophageal pressure (`pes_col`) and flow; airway pressure is
-  not substituted, as it would not represent patient effort.
-- `PTPes` is not corrected for chest wall elastic recoil, which would require
-  chest wall elastance. It is a practical within-subject index of global
-  inspiratory effort, not an absolute measure.
-- Gastric metrics are reported twice. When expiratory abdominal muscles are
-  recruited, Pga is still elevated at the INSPI marker and falls as they relax
-  at the start of inspiration, so the end-expiratory baseline sits above the
-  relaxed level and `dPga` / `PTPga` are underestimated — an artifact ATS/ERS
-  2002 explicitly flags. `dPga_corr` and `PTPga_corr` reference the Pga nadir
-  instead (search window `pga_nadir_frac`, default the first third of the
-  phase) and match the uncorrected values when no such recruitment is
-  present. `Pes` and `Pdi` are left uncorrected: their swings are an order of
-  magnitude larger so the same offset is negligible, and `Pdi` equals
-  `Pga − Pes`, whether recorded or derived, so it cannot take an independent
-  reference.
-- `Pes_ee` is reported as an absolute value, so unlike every other effort
-  column it carries any DC offset of the channel. ERS 2019 uses end-expiratory
-  Poes to reveal intrinsic PEEP when hyperinflation is suspected, but it is a
-  surrogate only — the reference method for end-expiratory lung volume is the
-  inspiratory capacity manoeuvre. Read changes across conditions rather than a
-  single absolute level.
-- `TTIdi` needs `Pdi_max` from a maximal manoeuvre; it cannot be derived from
-  tidal breathing and stays `NaN` when not supplied. The diaphragm fatigue
-  threshold is a `TTIdi` of 0.15–0.18 (ATS/ERS).
-- The expiratory columns (`_exp`) are gastric: ERS 2019 designates Pga as the
-  signal of the main expiratory muscles, the abdominals. They reference Pga to
-  the nadir over the first `pga_nadir_frac` of expiration — the relaxed
-  abdominal level — and integrate from that instant, not from `t_expi`.
-  Unlike `dPga`, they have no uncorrected counterpart because neither boundary
-  of the expiratory window is a resting instant: at `t_expi` the inspiratory
-  effort is still ending (Pes is far below its resting level), and
-  end-expiration is the peak of abdominal contraction, which drives the
-  pressure-time products negative on most cycles. ATS/ERS 2002 sanctions the
-  measurement ("PTP of the expiratory muscles can also be measured") and points
-  at this signal ("Examination of the Pga signal during expiration. This
-  allows detection of phasic expiratory muscle activity").
-- `TTIabd` needs `Pga_max` from a maximal expiratory manoeuvre and stays `NaN`
-  otherwise, exactly like `TTIdi` with `Pdi_max`.
-- `pes_artifact` flags cycles whose end-expiratory `Pdi` falls below
-  `pdi_ee_min` (−5 cmH2O by default). A relaxed subject cannot have a negative
-  resting `Pdi`, since `Pga` exceeds `Pes`, so such a value means the `Pes`
-  trace is corrupted at that instant — oesophageal peristalsis during a
-  swallow being the usual cause. On a flagged cycle every `Pes`- and
-  `Pdi`-derived column is unreliable while the gastric columns stay valid.
-  Nothing is masked or dropped: values are reported as computed and the flag
-  is advisory. It is missing, not `False`, when `Pdi` is unavailable.
-- The final cycle in each block is excluded because the next inspiration onset
-  is unknown.
+## Numerical references
 
-## Tests
-
-```bash
-pytest
-```
-
-## Maintainer
-
-Maintained under [NEURES](https://github.com/Neures-1158). Lead: Damien Bachasson, PhD, HDR ([GitHub](https://github.com/dambach) |
-[ORCID](https://orcid.org/0000-0001-6335-9916) |
-[Lab](https://sante.sorbonne-universite.fr/structures-de-recherche/neurophysiologie-respiratoire-experimentale-et-clinique)).
-Issues and PRs welcome.
-
-MIT licensed. See [LICENSE](LICENSE).
+Three cycles from the distributed recordings have independent decimal
+calculations using raw samples and the Python standard library.
+[Reference calculations](scripts/reference_cycles.py) · [Expected results](docs/references.md)

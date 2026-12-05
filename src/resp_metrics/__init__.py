@@ -21,6 +21,7 @@ from .api import compute_from_labchart
 from .cycles import cycles_from_comments
 from .effort import effort_from_cycles
 from .mechanical_vent import mechanical_from_cycles
+from .summary import summarize_cycles
 from .ventilatory import ventilatory_from_cycles
 
 try:
@@ -29,6 +30,7 @@ except PackageNotFoundError:
     __version__ = "0.0.0+unknown"
 
 __all__ = [
+    "summarize_cycles",
     "cycles_from_comments",
     "ventilatory_from_cycles",
     "effort_from_cycles",

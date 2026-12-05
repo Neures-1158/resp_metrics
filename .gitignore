@@ -73,3 +73,6 @@ validation_gold-MC/
 !examples/data/
 # Duplicate of examples/output/ produced by running the notebook from the repo root
 /output/
+
+# Isolated example execution folders
+/examples/output/*_20*/

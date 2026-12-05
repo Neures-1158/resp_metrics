@@ -39,3 +39,15 @@ Black, isort, Ruff, and package build checks.
 - Pre-commit should pass; CI must be green.
 
 By contributing you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+
+## Numerical regression and release
+
+Run `python scripts/reference_cycles.py` to reproduce the independent public
+reference calculations. Run `pytest --cov=resp_metrics`, the formatting checks,
+and the example notebook before tagging a release. The build job installs the
+wheel into a clean environment and checks a public recording.
+
+Version 0.2.0 requires reviewing channel and unit errors and migrating CSV
+consumers to `result["run_dir"]`. See [the migration guide](docs/migration.md).
+Keep the package version and CITATION.cff version aligned for each release.

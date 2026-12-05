@@ -77,11 +77,16 @@ def ventilatory_from_cycles(
     ptp_window: float = 0.20,
     block: int | str | None = None,
     block_name: str | None = None,
+    *,
+    mechanically_ventilated: bool = False,
 ) -> pd.DataFrame:
     """Compute ventilatory variables per cycle.
 
     Parameters
     ----------
+    mechanically_ventilated : bool, default False
+        Interpret raw flow as positive during inspiration when True.
+
     df_block : pandas.DataFrame
         A single-block DataFrame as returned by LabChartFile.get_block_df(b).
         Must contain 'time_block' and the requested channel columns.
@@ -178,6 +183,9 @@ def ventilatory_from_cycles(
         # Convert flow to L/s if needed (spontaneous convention: inspiration negative)
         flow = convert_flow_unit(flow, flow_unit)
     vol = df_block[volume_col].to_numpy() if has_vol else None
+
+    if mechanically_ventilated and flow is not None:
+        flow = -flow
 
     # Use t_inspi for inspiration time
     ti_col = "t_inspi"

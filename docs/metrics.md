@@ -1,0 +1,129 @@
+# Metric definitions
+
+[Project overview](../README.md) · [Worked examples](../examples/example_notebook.ipynb)
+
+## From markers to analysis windows
+
+In a LabChart block, each pair of consecutive `INSPI` markers defines a
+candidate cycle. The first `EXPI` strictly between them separates inspiration
+from expiration. The package skips pairs without an intervening `EXPI`. The
+final `INSPI` has no following marker to close the cycle.
+
+The `cycles` table contains the original marker times (`t_inspi`, `t_expi`,
+`t_next_inspi`) in seconds from the first sample of the block. The metric
+calculations use the nearest signal samples. Flow is converted to L/s.
+Channel names are case-sensitive. Use L for volume and cmH₂O for pressure.
+
+## Ventilatory pattern
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `Ti`, `Te`, `Ttot` | Inspiration, expiration, and total cycle duration | s |
+| `Ti_Ttot`, `IE` | Inspiratory duty cycle (`Ti / Ttot`) and inspiratory-to-expiratory time ratio (`Ti / Te`) | — |
+| `BF` | Breathing frequency (`60 / Ttot`) | breaths/min |
+| `VT` | Inspired volume from the change in the volume channel or the sign-adjusted integral of inspiratory flow | L |
+| `VTe` | Expired volume from the sign-adjusted integral of flow over expiration | L |
+| `VT_Ti`, `VE` | Mean inspiratory flow (`VT / Ti`) and per-breath minute ventilation (`BF × VT`) | L/s, L/min |
+| `PIF`, `PEF` | Peak inspiratory and expiratory flow magnitudes | L/s |
+
+`VT` integrates inspiratory flow when `volume_col` is omitted. In spontaneous
+breathing, a negative volume change triggers a warning and a fallback to flow
+integration if flow is available. `VTe` comes from flow even when you supply
+a volume channel. It can be useful when the inspiratory flow is unreliable,
+for example during inspiratory loading. Check flow zeroing and compare inspired
+and expired volumes on unloaded breaths. A flow offset accumulates over the
+integration window. `VE` and `VT_Ti` use `VT`.
+
+For spontaneous recordings, `pressure_col` also provides these measurements.
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `PTP` | Integral of baseline pressure minus measured pressure during inspiration | cmH₂O·s |
+| `dPmo` | Baseline pressure minus the inspiratory minimum | cmH₂O |
+| `Pmo_mean` | Arithmetic mean of the recorded inspiratory pressure | cmH₂O |
+
+The default baseline for `PTP` and `dPmo` is the median pressure in the
+0.2 s preceding inspiration. The pressure at onset is used if the window
+contains no samples. `Pmo_mean` retains any zero offset. During inspiratory
+threshold loading, mouth pressure describes the applied load.
+[Bird et al., *Chest*, 2024](https://pubmed.ncbi.nlm.nih.gov/38821183/)
+
+### Summarising a period
+
+Use the sum of `Ttot` as the duration covered by the included breaths. It
+represents the entire period only when those breaths cover the period without
+gaps. Calculate minute ventilation using breaths with both valid duration and
+inspired volume, and report any exclusions.
+
+```python
+timed = breaths.dropna(subset=["Ttot"])
+with_volume = timed.dropna(subset=["VT"])
+
+bf = 60 * len(timed) / timed["Ttot"].sum()           # breaths/min
+ve = 60 * with_volume["VT"].sum() / with_volume["Ttot"].sum()  # L/min
+```
+
+These formulas require at least one valid breath for the corresponding
+summary. An arithmetic average of per-breath `BF` overweights shorter breaths.
+For `VE` the difference also depends on how volume varies with duration.
+
+## Respiratory effort
+
+Supply `pes_col` to `compute_from_labchart()` to enable effort measurements.
+Supply `pga_col` for gastric metrics. The package uses the recorded Pdi
+channel if available, or derives it as `Pga − Pes` when both signals are
+available. Effort metrics appear in both `ventilatory` and `effort`.
+
+**Baseline reference.** Most inspiratory effort metrics use the median
+pressure in the 0.2 s preceding inspiration, with a fallback to the
+pressure at onset when the window contains no samples. `Pes_ee` reports
+this reference level for Pes, including any channel offset.
+
+**Gastric nadir reference.** Abdominal activity may leave Pga elevated at
+inspiration onset. The `_corr` metrics use the Pga nadir in the first
+third of inspiration by default and measure from that nadir to `EXPI`.
+The `_exp` metrics use the corresponding nadir in the first third of
+expiration and measure from there to the next `INSPI`.
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `Pes_ee` | Pre-inspiratory Pes baseline | cmH₂O |
+| `dPes` | Baseline Pes minus minimum inspiratory Pes | cmH₂O |
+| `dPga`, `dPdi` | Maximum inspiratory Pga or Pdi minus its baseline | cmH₂O |
+| `dPga_corr`, `dPga_exp` | Maximum Pga minus the nadir over the corresponding inspiratory or expiratory window | cmH₂O |
+| `PTPes` | Integral of baseline Pes minus Pes during inspiration | cmH₂O·s per breath |
+| `PTPga`, `PTPdi` | Integral of Pga or Pdi minus its baseline during inspiration | cmH₂O·s per breath |
+| `PTPga_corr`, `PTPga_exp` | Integral of Pga minus the nadir over the corresponding inspiratory or expiratory window | cmH₂O·s per breath |
+| `WOB` | Integral of the Pes drop from baseline multiplied by inspiratory flow, using `−Flow` for the spontaneous flow convention | J per breath |
+| `PTPdi_PTPes` | `PTPdi / PTPes`, when `PTPes > 0` | — |
+| `TTIdi` | `PTPdi / (Pdi_max × Ttot)` | — |
+| `TTIabd` | `PTPga_exp / (Pga_max × Ttot)` | — |
+| `pes_artifact` | Pre-inspiratory Pdi baseline below the configured threshold (−5 cmH₂O by default) | boolean |
+
+- `TTIdi` and `TTIabd` require the corresponding measured maximum from an
+  inspiratory or expiratory manoeuvre. Otherwise they are `NaN`.
+- `PTPes` integrates the drop in Pes from its baseline without a chest wall
+  elastic recoil correction.
+  `WOB` requires Pes and uses the flow convention selected by `mechanically_ventilated`.
+- `pes_artifact` prompts a review of the Pes and Pdi traces and their derived
+  metrics. The package retains flagged rows and their computed values. The flag
+  is missing when the Pdi baseline is unavailable.
+
+Use `effort_from_cycles()` directly to set `baseline_window`,
+`pga_nadir_frac`, or `pdi_ee_min`.
+[Implementation](../src/resp_metrics/effort.py) · [ATS/ERS statement, 2002](https://pubmed.ncbi.nlm.nih.gov/12186831/) · [ERS statement, 2019](https://publications.ersnet.org/lookup/pmid/30956204)
+
+## Ventilator mechanics (experimental)
+
+Set `mechanically_ventilated=True` and supply `pressure_col` for recordings with
+positive inspiratory flow. The package estimates PEEP from median airway
+pressure in the 0.2 s before inspiration and `Ppeak` from the inspiratory
+maximum. `MAP` is mean airway pressure over the complete cycle.
+
+- `Pplat` requires a low-flow plateau near the end of inspiration. By default
+  it must last at least 0.10 s with absolute flow at or below 0.05 L/s.
+- `Cstat` (`VT / (Pplat − PEEP)`, L/cmH₂O) and `R` (`(Ppeak − Pplat) / PIF`,
+  cmH₂O·s/L) require a plateau and valid inputs. They are `NaN` without it.
+- `dP` uses `Pplat − PEEP` when available. If plateau pressure is unavailable,
+  it falls back to `Ppeak − PEEP`, which includes resistive pressure. Check
+  `dP_fallback` in the `ventilatory` table before using `dP` in an analysis.

@@ -51,6 +51,10 @@ class MockLabChartFile:
 
         return cls(df, comments)
 
+    @property
+    def blocks(self):
+        return [1]
+
     def get_block_df(self, block):
         return self._df_block
 
@@ -228,18 +232,21 @@ class TestComputeFromLabchartSaving:
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_saves_outputs_with_default_prefix(self, tmp_path):
         """Should save CSV files using the input file stem as prefix."""
-        compute_from_labchart(
-            "test.txt",
+        source = tmp_path / "test.txt"
+        source.write_text("mock recording")
+        result = compute_from_labchart(
+            source,
             flow_col="Flow",
             flow_unit="L/min",
             pressure_col="Pressure",
             mechanically_ventilated=True,
             output_dir=tmp_path,
         )
+        run_dir = result["run_dir"]
 
-        assert (tmp_path / "test_cycles_block1.csv").exists()
-        assert (tmp_path / "test_metrics_block1.csv").exists()
-        assert (tmp_path / "test_ventilator_block1.csv").exists()
+        assert (run_dir / "test_cycles_block1.csv").exists()
+        assert (run_dir / "test_metrics_block1.csv").exists()
+        assert (run_dir / "test_ventilator_block1.csv").exists()
 
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_mechanical_without_pressure_no_ventilator(self):
@@ -351,6 +358,7 @@ class TestComputeFromLabchartPesPropagation:
         mock_lc.get_block_df.return_value = df
         mock_lc.comments = comments
         mock_lc.metadata = {}
+        mock_lc.blocks = [1]
         mock_lc_class.from_file.return_value = mock_lc
 
         result = compute_from_labchart(
@@ -622,8 +630,10 @@ class TestComputeFromLabchartEffort:
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_effort_csv_written(self, tmp_path):
         """An effort CSV is written alongside the cycles and metrics files."""
-        compute_from_labchart(
-            "test.txt",
+        source = tmp_path / "test.txt"
+        source.write_text("mock recording")
+        result = compute_from_labchart(
+            source,
             flow_col="Flow",
             flow_unit="L/min",
             pes_col="Pes",
@@ -632,7 +642,7 @@ class TestComputeFromLabchartEffort:
             output_prefix="test",
         )
 
-        assert (tmp_path / "test_effort_block1.csv").exists()
+        assert (result["run_dir"] / "test_effort_block1.csv").exists()
 
     @patch("resp_metrics.api.LabChartFile", MockLabChartFileMultiBlock)
     def test_effort_dict_for_multiple_blocks(self):

@@ -22,9 +22,11 @@ import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import numpy as np
 from labchart_parser import LabChartFile
 
-from .cycles import cycles_from_comments
+from .cycles import _cycles_with_quality
+from .utils import convert_flow_unit
 from .ventilatory import ventilatory_from_cycles
 
 if TYPE_CHECKING:
@@ -91,8 +93,6 @@ def _process_single_block(
     mechanically_ventilated: bool,
     insp_label: str,
     expi_label: str,
-    output_dir: str | Path | None,
-    output_prefix: str | None,
     block_name: str,
 ) -> dict[str, object]:
     """Process a single block and return results.
@@ -125,10 +125,6 @@ def _process_single_block(
         Whether to compute ventilator mechanics.
     insp_label, expi_label : str
         Comment labels for cycle detection.
-    output_dir : str or Path or None
-        If provided, save cycles and metrics to CSV files in this directory.
-    output_prefix : str or None
-        Prefix for output filenames.
     block_name : str
         Name written to the ``block_name`` column of every output.
 
@@ -146,7 +142,7 @@ def _process_single_block(
     df_block = lc.get_block_df(block)
 
     # Cycles from comments (strictly)
-    cycles = cycles_from_comments(
+    cycles, quality, quality_summary = _cycles_with_quality(
         lc.comments,
         block=block,
         insp_label=insp_label,
@@ -199,6 +195,7 @@ def _process_single_block(
                 "Ppeak",
                 "Pplat",
                 "dP",
+                "dP_fallback",
                 "Cstat",
                 "R",
                 "MAP",
@@ -216,14 +213,14 @@ def _process_single_block(
             pressure_col=pressure_col,
             volume_col=volume_col,
             flow_unit=flow_unit,
+            mechanically_ventilated=mechanically_ventilated,
             block=block,
             block_name=block_name,
         )
         vent = _with_block_columns(vent, block, block_name)
         ventmech = None
 
-    # Respiratory effort metrics (Pes/Pga/Pdi). Pressure-only, so they apply to
-    # spontaneous and mechanically ventilated recordings alike.
+    # Effort measurements use the same raw-flow convention as ventilation.
     venteff = None
     if pes_col is not None and not _HAS_EFFORT:
         detail = (
@@ -248,6 +245,7 @@ def _process_single_block(
             flow_unit=flow_unit,
             pdi_max=pdi_max,
             pga_max=pga_max,
+            mechanically_ventilated=mechanically_ventilated,
         )
         if not eff.empty:
             # Drop the keys already carried by the ventilatory table to avoid
@@ -266,18 +264,15 @@ def _process_single_block(
             ]
             venteff = _with_block_columns(vent[eff_cols].copy(), block, block_name)
 
-    _save_outputs(
-        output_dir=output_dir,
-        output_prefix=output_prefix,
-        block=block,
-        cycles=cycles,
-        ventilatory=vent,
-        ventilator=ventmech,
-        effort=venteff,
-    )
+    for flag in ("pes_artifact", "dP_fallback"):
+        if flag in vent:
+            quality_summary[flag + "_count"] = int(vent[flag].fillna(False).sum())
+    quality_summary["n_metrics"] = len(vent)
 
     return {
         "cycles": cycles,
+        "qc": quality,
+        "qc_summary": quality_summary,
         "ventilatory": vent,
         "ventilator": ventmech,
         "effort": venteff,
@@ -307,37 +302,12 @@ def _with_block_columns(
     return df[cols]
 
 
-def _save_outputs(
-    *,
-    output_dir: str | Path | None,
-    output_prefix: str | None,
-    block: int,
-    cycles: pd.DataFrame,
-    ventilatory: pd.DataFrame,
-    ventilator: pd.DataFrame | None,
-    effort: pd.DataFrame | None = None,
-) -> None:
-    """Optionally save outputs to CSV."""
-    if output_dir is None:
-        return
-    out_dir = Path(output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    prefix = output_prefix or "resp_metrics"
-    block_tag = f"block{block}"
-    cycles.to_csv(out_dir / f"{prefix}_cycles_{block_tag}.csv", index=False)
-    ventilatory.to_csv(out_dir / f"{prefix}_metrics_{block_tag}.csv", index=False)
-    if ventilator is not None:
-        ventilator.to_csv(out_dir / f"{prefix}_ventilator_{block_tag}.csv", index=False)
-    if effort is not None:
-        effort.to_csv(out_dir / f"{prefix}_effort_{block_tag}.csv", index=False)
-
-
 def compute_from_labchart(
     path: str | os.PathLike[str],
     *,
     block: int | list[int] | None = 1,
     flow_col: str,
-    flow_unit: str = "L/min",
+    flow_unit: str | None = None,
     volume_col: str | None = None,
     pressure_col: str | None = None,
     pes_col: str | None = None,
@@ -365,9 +335,10 @@ def compute_from_labchart(
         - None: analyze ALL blocks in the file, return dict keyed by block number
     flow_col : str (required)
         Name of the flow column.
-    flow_unit : str, default 'L/min'
+    flow_unit : str or None, default None
         Unit of the flow signal: 'L/min', 'L/s', 'mL/min' or 'mL/s'
         (spelling and case variants handled by ``convert_flow_unit``).
+        When omitted, read from each block header or raise if unavailable.
     volume_col : str or None, default None
         Name of the volume column (L). If None, VT will be integrated from flow.
     pressure_col : str or None, default None
@@ -396,7 +367,7 @@ def compute_from_labchart(
     insp_label, expi_label : str
         Comment labels used to build cycles (default "INSPI"/"EXPI").
     output_dir : str or Path or None, default None
-        If provided, save cycles and metrics to CSV files in this directory.
+        If provided, save an isolated execution folder beneath this directory.
     output_prefix : str or None, default None
         Prefix for output filenames. Defaults to the input file stem.
     block_names : dict or None, default None
@@ -425,6 +396,10 @@ def compute_from_labchart(
           'effort': {block_num: DataFrame or None, ...}
         }
         All output DataFrames include leading ``block_name`` and ``block`` columns.
+        Additional keys are ``qc`` (timestamped annotation events),
+        ``qc_summary`` (per-block counts), ``analysis`` (effective settings),
+        and ``run_dir`` (published export directory, or None).
+        QC tables follow the same single/multi-block structure as metric tables.
     """
     # Load the file
     lc = LabChartFile.from_file(path)
@@ -432,19 +407,72 @@ def compute_from_labchart(
     if output_dir is not None and output_prefix is None:
         output_prefix = Path(path).stem
 
-    # Determine which blocks to process
-    if block is None:
-        # Get all available blocks from the file
-        blocks_to_process = sorted(lc.blocks)
-    elif isinstance(block, list):
-        blocks_to_process = block
-    else:
-        # Single block (int) - use original behavior
-        result = _process_single_block(
+    selected = (
+        sorted(lc.blocks)
+        if block is None
+        else block if isinstance(block, list) else [block]
+    )
+    if (
+        not selected
+        or len(set(selected)) != len(selected)
+        or any(n not in lc.blocks for n in selected)
+    ):
+        raise ValueError(f"Select distinct available blocks: {lc.blocks}")
+    resolved = {}
+    unit_details = {}
+    for number in selected:
+        frame = lc.get_block_df(number)
+        for channel in (flow_col, volume_col, pressure_col, pes_col, pga_col, pdi_col):
+            if channel is not None and channel not in frame.columns:
+                raise ValueError(
+                    f"Block {number}: missing channel {channel!r}. Available: {list(frame.columns)}"
+                )
+        header = (
+            lc.metadata.get("blocks", [])[number - 1]
+            if lc.metadata.get("blocks")
+            else {}
+        )
+        titles, units = header.get("ChannelTitle", []), header.get("UnitName", [])
+        declared = (
+            units[titles.index(flow_col)]
+            if flow_col in titles and len(titles) == len(units)
+            else None
+        )
+        try:
+            convert_flow_unit(np.array([1.0]), declared or "")
+        except ValueError:
+            declared = None
+        unit = declared if flow_unit is None else flow_unit
+        if unit is None:
+            raise ValueError(f"Block {number}: supply flow_unit explicitly")
+        convert_flow_unit(np.array([1.0]), unit)
+        if (
+            flow_unit
+            and declared
+            and not np.allclose(
+                convert_flow_unit(np.array([1.0]), flow_unit),
+                convert_flow_unit(np.array([1.0]), declared),
+            )
+        ):
+            warnings.warn(
+                f"Block {number}: explicit flow unit {flow_unit} overrides {declared}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        resolved[number] = unit
+        unit_details[number] = dict(
+            declared=declared,
+            used=unit,
+            source="header" if flow_unit is None else "explicit",
+        )
+
+    results = {}
+    for number in selected:
+        results[number] = _process_single_block(
             lc,
-            block,
+            number,
             flow_col=flow_col,
-            flow_unit=flow_unit,
+            flow_unit=resolved[number],
             volume_col=volume_col,
             pressure_col=pressure_col,
             pes_col=pes_col,
@@ -455,59 +483,42 @@ def compute_from_labchart(
             mechanically_ventilated=mechanically_ventilated,
             insp_label=insp_label,
             expi_label=expi_label,
-            output_dir=output_dir,
-            output_prefix=output_prefix,
-            block_name=(
-                block_names.get(block, f"Block {block}")
-                if block_names
-                else f"Block {block}"
-            ),
+            block_name=(block_names or {}).get(number, f"Block {number}"),
         )
-        return {
-            "meta": lc.metadata,
-            "cycles": result["cycles"],
-            "ventilatory": result["ventilatory"],
-            "ventilator": result["ventilator"],
-            "effort": result["effort"],
-        }
-
-    # Process multiple blocks
-    cycles_dict = {}
-    ventilatory_dict = {}
-    ventilator_dict = {}
-    effort_dict = {}
-
-    for blk in blocks_to_process:
-        result = _process_single_block(
-            lc,
-            blk,
-            flow_col=flow_col,
-            flow_unit=flow_unit,
-            volume_col=volume_col,
-            pressure_col=pressure_col,
-            pes_col=pes_col,
-            pga_col=pga_col,
-            pdi_col=pdi_col,
-            pdi_max=pdi_max,
-            pga_max=pga_max,
-            mechanically_ventilated=mechanically_ventilated,
-            insp_label=insp_label,
-            expi_label=expi_label,
-            output_dir=output_dir,
-            output_prefix=output_prefix,
-            block_name=(
-                block_names.get(blk, f"Block {blk}") if block_names else f"Block {blk}"
-            ),
+    keys = ("cycles", "ventilatory", "ventilator", "effort", "qc", "qc_summary")
+    result = {"meta": lc.metadata}
+    for key in keys:
+        result[key] = (
+            results[block][key]
+            if isinstance(block, int)
+            else {n: results[n][key] for n in selected}
         )
-        cycles_dict[blk] = result["cycles"]
-        ventilatory_dict[blk] = result["ventilatory"]
-        ventilator_dict[blk] = result["ventilator"]
-        effort_dict[blk] = result["effort"]
+    parameters = dict(
+        flow_col=flow_col,
+        flow_unit=flow_unit,
+        volume_col=volume_col,
+        pressure_col=pressure_col,
+        pes_col=pes_col,
+        pga_col=pga_col,
+        pdi_col=pdi_col,
+        pdi_max=pdi_max,
+        pga_max=pga_max,
+        mechanically_ventilated=mechanically_ventilated,
+        insp_label=insp_label,
+        expi_label=expi_label,
+        block_names=block_names,
+        baseline_window=0.2,
+        pga_nadir_frac=1 / 3,
+        pdi_ee_min=-5.0,
+    )
+    result["analysis"] = dict(
+        parameters=parameters, blocks=selected, units=unit_details
+    )
+    result["run_dir"] = None
+    if output_dir is not None:
+        from .export import save_run
 
-    return {
-        "meta": lc.metadata,
-        "cycles": cycles_dict,
-        "ventilatory": ventilatory_dict,
-        "ventilator": ventilator_dict,
-        "effort": effort_dict,
-    }
+        result["run_dir"] = save_run(
+            path, output_dir, output_prefix, results, result["analysis"]
+        )
+    return result

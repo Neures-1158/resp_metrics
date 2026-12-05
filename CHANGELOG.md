@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0]
+
+### Added
+
+- Timestamped annotation review tables and per-block quality counts.
+- Duration-weighted summaries of researcher-selected cycles and conditions.
+- Isolated execution folders with SHA-256 provenance manifests.
+- Independently calculated public reference cycles and integration regressions.
+- Research-community README, metric reference, migration guide and CITATION.cff.
+
+### Fixed
+
+- Read flow units from each block header when omitted and validate explicit channels.
+- Preserve mechanical flow polarity without airway pressure and for WOB.
+- Include dP_fallback in the dedicated ventilator output.
+
+### Changed
+
+- CSV exports now live inside result["run_dir"].
+- Pin labchart_parser to commit 20105c15bfa708858f7a5321f4e237fa06c4faa1.
+
+
+
 ### Added
 
 - `VTe` column (expired volume, L, integrated from flow between `t_expi` and

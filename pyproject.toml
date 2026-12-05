@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "resp_metrics"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cycle-by-cycle ventilatory metrics (BF, VT, VE, Ti, Te, Ttot, ...)"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 dependencies = [
   "numpy>=1.22",
   "pandas>=1.5",
-  "labchart_parser @ git+https://github.com/Neures-1158/labchart_txt_parser.git"
+  "labchart_parser @ git+https://github.com/Neures-1158/labchart_txt_parser.git@20105c15bfa708858f7a5321f4e237fa06c4faa1"
 ]
 classifiers = [
   "Programming Language :: Python :: 3",

@@ -15,7 +15,7 @@ import pandas as pd
 __all__ = ["cycles_from_comments"]
 
 
-def cycles_from_comments(
+def _cycles_with_quality(
     comments_df: pd.DataFrame,
     block: int,
     insp_label: str = "INSPI",
@@ -57,72 +57,102 @@ def cycles_from_comments(
         Cycles are only kept when an EXPI occurs strictly between two consecutive
         INSPI markers.
     """
-    if comments_df is None or comments_df.empty:
-        return pd.DataFrame(
-            columns=[
-                "block_name",
-                "block",
-                "n_cycle",
-                "t_inspi",
-                "t_expi",
-                "t_next_inspi",
-            ]
-        )
-
-    # filter
-    c = comments_df.loc[comments_df["block"] == block].copy()
-    if c.empty:
-        return pd.DataFrame(
-            columns=[
-                "block_name",
-                "block",
-                "n_cycle",
-                "t_inspi",
-                "t_expi",
-                "t_next_inspi",
-            ]
-        )
-
-    # Ensure chronological ordering before pairing
-    c = c.sort_values("time_block").reset_index(drop=True)
-    lab = c["Comment"].astype(str).str.strip().str.upper()
-    t = c["time_block"].to_numpy()
-
-    # identify INSPI and EXPI times
-    t_inspi = t[lab == insp_label.upper()]
-    t_expi = t[lab == expi_label.upper()]
-
-    rows = []
-    for i, ti in enumerate(
-        t_inspi[:-1]
-    ):  # Skip last INSPI as it won't have a next INSPI
-        next_inspi = t_inspi[i + 1]  # Get next INSPI
-        # Select the first EXPI strictly between this INSPI and the next INSPI
-        ex_between = t_expi[(t_expi > ti) & (t_expi < next_inspi)]
-        if ex_between.size:
-            rows.append(
-                {
-                    "t_inspi": float(ti),
-                    "t_expi": float(ex_between[0]),
-                    "t_next_inspi": float(next_inspi),
-                }
-            )
-
-    out = pd.DataFrame(rows)
+    columns = ["block_name", "block", "n_cycle", "t_inspi", "t_expi", "t_next_inspi"]
+    event_columns = ["block_name", "block", "time_block", "Time", "Comment", "event"]
     name = block_name if block_name is not None else f"Block {block}"
-    if not out.empty:
-        out.insert(0, "n_cycle", range(1, len(out) + 1))
-        out.insert(0, "block", block)
-        out.insert(0, "block_name", name)
-    else:
-        out = pd.DataFrame(
-            columns=[
-                "block_name",
-                "block",
-                "n_cycle",
-                "t_inspi",
-                "t_expi",
-                "t_next_inspi",
-            ]
+    c = (
+        pd.DataFrame()
+        if comments_df is None
+        else comments_df.loc[comments_df["block"] == block].copy()
+    )
+    if c.empty:
+        c = pd.DataFrame(columns=["time_block", "Comment", "Time"])
+    c = c.sort_values("time_block", kind="stable").reset_index(drop=True)
+    labels = c["Comment"].astype(str).str.strip().str.upper()
+    insp_label, expi_label = insp_label.strip().upper(), expi_label.strip().upper()
+    if not insp_label or not expi_label or insp_label == expi_label:
+        raise ValueError(
+            "Inspiration and expiration labels must be distinct and nonempty"
         )
-    return out
+    inspirations = c.index[labels == insp_label].tolist()
+    expirations = c.index[labels == expi_label].tolist()
+    events, rows, used = [], [], set()
+
+    def event(index, kind):
+        row = c.loc[index]
+        events.append(
+            dict(
+                block_name=name,
+                block=block,
+                time_block=row["time_block"],
+                Time=row.get("Time", float("nan")),
+                Comment=row["Comment"],
+                event=kind,
+            )
+        )
+
+    for first, following in zip(inspirations[:-1], inspirations[1:], strict=True):
+        ti, next_ti = c.loc[first, "time_block"], c.loc[following, "time_block"]
+        between = [i for i in expirations if ti < c.loc[i, "time_block"] < next_ti]
+        if between:
+            rows.append(
+                [
+                    name,
+                    block,
+                    len(rows) + 1,
+                    ti,
+                    c.loc[between[0], "time_block"],
+                    next_ti,
+                ]
+            )
+            used.update(between)
+            for index in between[1:]:
+                event(index, "multiple_expirations")
+        else:
+            event(first, "missing_expiration")
+    if inspirations:
+        event(inspirations[-1], "incomplete_final_inspiration")
+    for index in expirations:
+        if index not in used:
+            event(index, "unpaired_expiration")
+    for index, label in labels.items():
+        if label not in (insp_label, expi_label):
+            kind = (
+                "marker_like_comment"
+                if insp_label in label or expi_label in label
+                else "other_comment"
+            )
+            event(index, kind)
+    cycles = pd.DataFrame(rows, columns=columns)
+    quality = pd.DataFrame(events, columns=event_columns)
+    counts = quality["event"].value_counts()
+    summary = dict(
+        block_name=name,
+        block=block,
+        n_inspi=len(inspirations),
+        n_expi=len(expirations),
+        n_cycles=len(cycles),
+    )
+    for kind in (
+        "missing_expiration",
+        "multiple_expirations",
+        "unpaired_expiration",
+        "incomplete_final_inspiration",
+        "marker_like_comment",
+        "other_comment",
+    ):
+        summary[kind] = int(counts.get(kind, 0))
+    return cycles, quality, pd.DataFrame([summary])
+
+
+def cycles_from_comments(
+    comments_df, block, insp_label="INSPI", expi_label="EXPI", block_name=None
+):
+    """Build complete cycles from explicit inspiration and expiration markers.
+
+    Times are relative to the first sample of the block. The first expiration
+    strictly between consecutive inspiration markers is used.
+    """
+    return _cycles_with_quality(comments_df, block, insp_label, expi_label, block_name)[
+        0
+    ]

@@ -102,6 +102,12 @@ jobs:
       - name: Check package
         run: twine check dist/*
 
+      - name: Install wheel in clean environment and run public example
+        run: |
+          python -m venv /tmp/resp-metrics-wheel
+          /tmp/resp-metrics-wheel/bin/pip install dist/*.whl
+          /tmp/resp-metrics-wheel/bin/python -c "from resp_metrics import compute_from_labchart; r = compute_from_labchart('examples/data/labchart_file_vs.example.txt', flow_col='Flow'); assert abs(r['ventilatory'].iloc[0]['VT'] - 0.3248327093055) < 1e-10"
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:

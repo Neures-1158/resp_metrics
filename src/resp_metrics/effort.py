@@ -144,6 +144,7 @@ def effort_from_cycles(
     flow_col: str = "Flow",
     *,
     flow_unit: str = "L/min",
+    mechanically_ventilated: bool = False,
     baseline_window: float = 0.20,
     pga_nadir_frac: float = 1.0 / 3.0,
     pdi_max: float | None = None,
@@ -156,6 +157,9 @@ def effort_from_cycles(
 
     Parameters
     ----------
+    mechanically_ventilated : bool, default False
+        Interpret raw flow as positive during inspiration when True.
+
     df_block : pandas.DataFrame
         A single-block DataFrame as returned by LabChartFile.get_block_df(b).
         Must contain 'time_block' and the requested pressure columns.
@@ -275,6 +279,9 @@ def effort_from_cycles(
         if has_flow
         else None
     )
+
+    if mechanically_ventilated and flow is not None:
+        flow = -flow
 
     # Pdi: recorded channel when available, otherwise derived as Pga - Pes.
     if (pdi_col is not None) and (pdi_col in df_block.columns):
