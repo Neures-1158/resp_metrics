@@ -16,7 +16,7 @@ from dash import ALL, Dash, Input, Output, State, ctx, dcc, html, no_update
 
 from .review_data import ReviewData, cycle_key
 from .review_plot import (
-    autoscale_visible,
+    autoscale_figure,
     cycle_figure,
     mean_cycle_figure,
     overview_figure,
@@ -223,7 +223,7 @@ def create_app(data, review_file):
                                         html.Button(
                                             "Autoscale",
                                             id="autoscale",
-                                            title="Fit each channel to the visible time window",
+                                            title="Reset the full X range and fit each channel's amplitude",
                                         ),
                                         dcc.Dropdown(
                                             id="pga-reference",
@@ -478,18 +478,15 @@ def create_app(data, review_file):
         Input("autoscale", "n_clicks"),
         Input("trace-view", "value"),
         Input("review-state", "data"),
-        State("signals", "relayoutData"),
     )
-    def figures(
-        block, number, channels, reference, scale_clicks, view, state, relayout
-    ):
+    def figures(block, number, channels, reference, scale_clicks, view, state):
         figure = (
             mean_cycle_figure(data, block, channels or [], state["decisions"])
             if view == "mean"
             else cycle_figure(data, block, number, channels or [], reference)
         )
         if ctx.triggered_id == "autoscale" and number is not None and channels:
-            figure = autoscale_visible(figure, relayout, scale_clicks)
+            figure = autoscale_figure(figure, scale_clicks)
         timing, measures = "Select a cycle", []
         if number is not None:
             cycle = data.cycles[cycle_key(block, number)]

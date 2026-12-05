@@ -212,23 +212,11 @@ def _area(fig, t, y, first, last, baseline, color, row):
     )
 
 
-def autoscale_visible(figure, relayout=None, revision=0):
-    """Fit each channel's amplitude to visible original samples and references."""
+def autoscale_figure(figure, revision=0):
+    """Restore the full view and fit each channel's samples and references."""
     if not figure.data or figure.layout.xaxis.range is None:
         return figure
-    original_window = list(figure.layout.xaxis.range)
-    window = original_window
-    relayout = relayout or {}
-    for key, value in relayout.items():
-        if key.startswith("xaxis") and key.endswith(".range"):
-            window = value
-            break
-        if key.startswith("xaxis") and key.endswith(".range[0]"):
-            window = [value, relayout.get(key.replace("[0]", "[1]"), window[1])]
-            break
-    lower, upper = sorted(window)
-    if upper <= min(original_window) or lower >= max(original_window):
-        lower, upper = sorted(original_window)
+    lower, upper = sorted(figure.layout.xaxis.range)
     values_by_axis = {}
     for trace in figure.data:
         x, y = np.asarray(trace.x), np.asarray(trace.y, dtype=float)
@@ -246,7 +234,9 @@ def autoscale_visible(figure, relayout=None, revision=0):
             autorange=False,
             uirevision=f"amplitude-{revision}",
         )
-    figure.update_xaxes(range=[lower, upper])
+    figure.update_xaxes(
+        range=[lower, upper], autorange=False, uirevision=f"time-{revision}"
+    )
     return figure
 
 

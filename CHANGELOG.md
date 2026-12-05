@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The review Autoscale button resets X zoom as well as channel amplitudes,
+  for both single-cycle and mean-cycle views.
+
 ### Added
 
 - Expired minute ventilation and inspired/expired volume comparison per cycle.

@@ -13,7 +13,7 @@ from resp_metrics import effort_from_cycles  # noqa: E402
 from resp_metrics.review import create_app  # noqa: E402
 from resp_metrics.review_data import ReviewData  # noqa: E402
 from resp_metrics.review_plot import (  # noqa: E402
-    autoscale_visible,
+    autoscale_figure,
     cycle_figure,
     envelope_indices,
     overview_figure,
@@ -215,7 +215,6 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
             ("trace-view", "value", "cycle"),
             ("review-state", "data", state),
         ],
-        [("signals", "relayoutData", None)],
     )
     assert figures["signals"]["figure"]["data"]
     assert figures["measurements"]["children"]
@@ -299,20 +298,49 @@ def test_navigation_callback(recording, tmp_path):
     assert invoke(app, "cycle.value@", inputs, state, clicked)["cycle"]["value"] == 7
 
 
-def test_autoscale_visible_time_window(recording):
+def test_autoscale_restores_full_time_window(recording):
     figure = cycle_figure(recording, 1, 7, ["Flow", "Pes", "Pga"])
-    scaled = autoscale_visible(
-        figure, {"xaxis3.range[0]": 38.0, "xaxis3.range[1]": 39.0}, 1
-    )
-    assert tuple(scaled.layout.xaxis.range) == (38.0, 39.0)
+    expected_window = tuple(figure.layout.xaxis.range)
+    scaled = autoscale_figure(figure, 1)
+    for axis in ("xaxis", "xaxis2", "xaxis3"):
+        assert tuple(scaled.layout[axis].range) == expected_window
+        assert scaled.layout[axis].autorange is False
+        assert scaled.layout[axis].uirevision == "time-1"
     assert all(
         scaled.layout[key].autorange is False for key in ("yaxis", "yaxis2", "yaxis3")
     )
     frame = recording.frames[1]
-    pes = frame.loc[frame["time_block"].between(38, 39), "Pes"]
+    pes = frame.loc[frame["time_block"].between(*expected_window), "Pes"]
     assert scaled.layout.yaxis2.range[0] < pes.min()
     assert scaled.layout.yaxis2.range[1] > pes.max()
     assert scaled.layout.yaxis2.uirevision == "amplitude-1"
+
+
+@pytest.mark.parametrize("view", ["cycle", "mean"])
+def test_autoscale_callback_resets_both_axes_on_every_click(recording, tmp_path, view):
+    app = create_app(recording, tmp_path / "review.json")
+    inputs = [
+        ("block", "value", 1),
+        ("cycle", "value", 7),
+        ("channels", "value", ["Flow", "Pes"]),
+        ("pga-reference", "value", "baseline"),
+        ("autoscale", "n_clicks", 0),
+        ("trace-view", "value", view),
+        ("review-state", "data", recording.load(tmp_path / "review.json")),
+    ]
+    initial = invoke(app, "overview.figure", inputs)["signals"]["figure"]["layout"]
+    for clicks in (1, 2):
+        inputs[4] = ("autoscale", "n_clicks", clicks)
+        scaled = invoke(app, "overview.figure", inputs, changed="autoscale.n_clicks")[
+            "signals"
+        ]["figure"]["layout"]
+        for axis in ("xaxis", "xaxis2"):
+            assert scaled[axis]["range"] == initial[axis]["range"]
+            assert scaled[axis]["uirevision"] == f"time-{clicks}"
+            assert scaled[axis]["autorange"] is False
+        for axis in ("yaxis", "yaxis2"):
+            assert scaled[axis]["uirevision"] == f"amplitude-{clicks}"
+            assert scaled[axis]["range"][0] < scaled[axis]["range"][1]
 
 
 def test_channel_order_is_stable_when_toggled(recording):
@@ -337,7 +365,6 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
             ("trace-view", "value", "mean"),
             ("review-state", "data", state),
         ],
-        [("signals", "relayoutData", None)],
         changed="trace-view.value",
     )
     assert response["signals"]["figure"]["layout"]["uirevision"] == "mean-1"

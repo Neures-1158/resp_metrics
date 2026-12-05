@@ -31,8 +31,8 @@ The server binds to `127.0.0.1` with local assets.
    volume or Pes swing to inspect outliers. Flags are advisory.
 3. Inspect the synchronized channels. The overview keeps extrema within display
    bins. The selected cycle, including neighbouring context, uses original
-   samples. Zoom and pan are linked across channels. Use Autoscale to fit each channel
-   amplitude to the visible time window after zooming.
+   samples. Zoom and pan are linked across channels. Autoscale restores the full
+   X range of the current view and fits each channel's amplitude after zooming.
 4. The grey window and dashed line show the pre-inspiratory reference. Shaded
    pressure areas include both positive and negative contributions over the exact
    integration samples. Switch Pga to phase-nadir mode to inspect corrected
