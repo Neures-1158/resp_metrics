@@ -28,23 +28,28 @@ The server binds to `127.0.0.1` with local assets.
 1. Select the recording block. In **Cycle review**, choose a breath from the list
    or click the recording overview. Previous and next follow the current filter and
    sort order. Quality flags are advisory.
-2. Inspect the synchronized signals and the key measurements above them. **Display**
-   contains channel switches and the Pga reference. **Autoscale** restores the full
-   time range and fits each channel to its amplitude.
-3. Open **Cycle measurements and references** for the remaining measurements grouped
-   by physiology. The table gives the pressure reference and the actual sample
-   times used for each shaded integral. For Pes and Pdi, the grey band marks the
-   pre-inspiratory reference window. Selecting the Pga nadir shows the inspiratory
-   and expiratory integration areas from their respective nadirs.
+2. Inspect the synchronized signals. **Display** contains channel switches.
+   **Autoscale** restores the full time range and fits each channel to its amplitude.
+3. **Cycle measurements** shows ventilation first (with VT/VTe and VE/VE_exp
+   paired), followed by inspiratory and expiratory effort (pressure swings, PTP
+   and then TTI). The **Pga reference** selector switches between
+   `dPga`/`PTPga` and `dPga_corr`/`PTPga_corr` in the cycle and block views.
+   Expiratory gastric measures keep their expiratory nadir reference.
+   **Additional measurements and references** shows the pressure reference and
+   the sample times used for each integral.
 4. Accept the cycle, exclude it with a reason, or return it to pending. Use
    **Save review** to persist your decisions. **Reload** restores the saved version.
 5. Use **Retained mean ± SD** to inspect the phase-normalized signals across the
    retained cycles. Individual decisions are available in the single-cycle view.
-6. Open **Block summary** for effort, ventilation and annotation events. PTP is
+6. Open **Block summary** for ventilation, effort and annotation events. PTP is
    shown first as a rate per minute, with the mean area per cycle directly below.
    Both use the same valid cycles. Coverage gives the contributing cycle count
    and duration. The comparison with all cycles appears after an exclusion.
    **Export retained CSV** downloads the cycle rows for the current block.
+
+The interface uses the package names listed in [the metrics reference](metrics.md).
+The `PTPes` tooltip explains its fixed pressure reference. Pass measured maxima
+in cmH₂O using `--pdi-max` for `TTIdi` or `--pga-max` for `TTIabd`.
 
 ## Persistence and replay
 

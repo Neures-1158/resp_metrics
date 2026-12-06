@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   group cycle measurements and integration references, and follow the filtered cycle
   list when using previous and next.
 - Show PTP per minute and mean PTP per cycle on the same valid breaths.
+- Use package metric names in Dash and organize them by ventilation,
+  inspiratory effort and expiratory effort. The review CLI accepts measured
+  Pdi and Pga maxima for the corresponding tension–time indices.
 
 ### Fixed
 

@@ -24,8 +24,9 @@ adds the available quantities below. Grouping by condition uses the same rules.
 | `dPes_mean`, `dPes_median`, other swings and tension-time indices | Arithmetic mean and median of finite observations | Same as original measurement |
 
 Each pressure-time or work rate includes `<metric>_n` and `<metric>_duration_s`.
-`PTPes_mean` and `PTPdi_mean` report the mean area per cycle over the same
-valid cycles as their per-minute rates. Swings include `<metric>_n`.
+Each PTP `<metric>_mean` reports the mean area per cycle over the same valid
+cycles as its per-minute rate. The summaries also report the mean, median
+and count for `VT`, `VTe`, `Ti`, `Te` and `Ti_Ttot`. Swings include `<metric>_n`.
 Work per litre includes `WOB_per_L_n`,
 `WOB_volume_L` and `WOB_volume_duration_s`. Missing measurements are excluded
 from that measure's numerator and denominator together. Empty subsets return

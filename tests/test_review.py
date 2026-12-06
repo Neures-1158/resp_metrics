@@ -10,7 +10,7 @@ pytest.importorskip("dash")
 pytest.importorskip("plotly")
 
 from resp_metrics import effort_from_cycles  # noqa: E402
-from resp_metrics.review import create_app  # noqa: E402
+from resp_metrics.review import create_app, main  # noqa: E402
 from resp_metrics.review_data import ReviewData  # noqa: E402
 from resp_metrics.review_plot import (  # noqa: E402
     autoscale_figure,
@@ -178,7 +178,11 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
     summary = invoke(
         app,
         "summary.children",
-        [("review-state", "data", state), ("block", "value", 1)],
+        [
+            ("review-state", "data", state),
+            ("block", "value", 1),
+            ("pga-reference", "value", "baseline"),
+        ],
     )
     assert "1 excluded" in summary["selection-count"]["children"]
     table = invoke(
@@ -373,6 +377,95 @@ def test_channel_order_is_stable_when_toggled(recording):
     assert names == ["Flow", "Pmo", "Pes", "Pga", "Pdi"]
 
 
+def test_review_orders_repo_metrics_and_accepts_tti_maxima(monkeypatch, tmp_path):
+    apps = []
+    monkeypatch.setattr(
+        "resp_metrics.review.Dash.run", lambda app, **_: apps.append(app)
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "resp-metrics-review",
+            "--demo",
+            "pressures",
+            "--pdi-max",
+            "100",
+            "--pga-max",
+            "120",
+            "--review-file",
+            str(tmp_path / "review.json"),
+        ],
+    )
+    main()
+    (app,) = apps
+    inputs = [
+        ("block", "value", 1),
+        ("cycle", "data", 7),
+        ("pga-reference", "value", "nadir"),
+    ]
+    data = invoke(app, "measurements.children", inputs)
+
+    def labels(node, kind):
+        if isinstance(node, list):
+            return [value for part in node for value in labels(part, kind)]
+        if isinstance(node, dict):
+            children = node["props"].get("children")
+            return [children] if node["type"] == kind else labels(children, kind)
+        return []
+
+    names = labels(data["measurements"]["children"], "Dt")
+    assert names == [
+        "BF",
+        "VT",
+        "VTe",
+        "VE",
+        "VE_exp",
+        "Ti",
+        "Te",
+        "Ti_Ttot",
+        "dPes",
+        "dPdi",
+        "dPga_corr",
+        "PTPes",
+        "PTPdi",
+        "PTPga_corr",
+        "TTIdi",
+        "dPga_exp",
+        "PTPga_exp",
+        "TTIabd",
+    ]
+    report = invoke(
+        app,
+        "summary.children",
+        [("review-state", "data", {"decisions": {}}), inputs[0], inputs[2]],
+    )["summary"]["children"][0]
+    names = labels(report, "Span")
+    assert names == [
+        "BF",
+        "VT_mean",
+        "VTe_mean",
+        "VE",
+        "VE_exp",
+        "Ti_mean",
+        "Te_mean",
+        "Ti_Ttot_mean",
+        "dPes_mean",
+        "dPdi_mean",
+        "dPga_corr_mean",
+        "PTPes_per_min",
+        "PTPes_mean",
+        "PTPdi_per_min",
+        "PTPdi_mean",
+        "PTPga_corr_per_min",
+        "PTPga_corr_mean",
+        "TTIdi_mean",
+        "dPga_exp_mean",
+        "PTPga_exp_per_min",
+        "PTPga_exp_mean",
+        "TTIabd_mean",
+    ]
+
+
 def test_mean_view_and_new_summary_callback(recording, tmp_path):
     app = create_app(recording, tmp_path / "review.json")
     state = recording.load(tmp_path / "review.json")
@@ -395,10 +488,16 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
     summary = invoke(
         app,
         "summary.children",
-        [("review-state", "data", state), ("block", "value", 1)],
+        [
+            ("review-state", "data", state),
+            ("block", "value", 1),
+            ("pga-reference", "value", "baseline"),
+        ],
     )
     groups = json.dumps(summary["summary"]["children"])
-    assert "Simplified PTPes / min" in groups and "Mean PTPes per cycle" in groups
+    assert "PTPes_per_min" in groups and "PTPes_mean" in groups
+    assert "PTPga_exp_per_min" in groups and "PTPga_exp_mean" in groups
+    assert '"children": "TTIdi_mean"' not in groups
     assert "43 cycles" in groups
     mode = invoke(
         app,
@@ -406,7 +505,7 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
         [
             ("workspace-view", "value", "review"),
             ("trace-view", "value", "mean"),
-            ("channels", "value", ["Flow", "Pes", "Pga"]),
+            ("block", "value", 1),
         ],
     )
     assert not mode["review-view"]["hidden"]
@@ -418,7 +517,7 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
         [
             ("workspace-view", "value", "summary"),
             ("trace-view", "value", "cycle"),
-            ("channels", "value", ["Flow", "Pes", "Pga"]),
+            ("block", "value", 1),
         ],
     )
     assert mode["review-view"]["hidden"] and not mode["summary-view"]["hidden"]

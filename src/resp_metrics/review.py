@@ -37,22 +37,35 @@ def _flag(row):
 
 
 _METRICS = {
+    "BF": ("Breathing frequency", "breaths/min"),
     "VT": ("Inspired tidal volume", "L"),
     "VTe": ("Expired tidal volume", "L"),
+    "VE": ("Inspired minute ventilation", "L/min"),
+    "VE_exp": ("Expired minute ventilation", "L/min"),
     "VT_minus_VTe": ("Inspired − expired volume", "L"),
     "VTe_VT": ("Expired / inspired volume", ""),
     "Ti": ("Inspiratory time", "s"),
     "Te": ("Expiratory time", "s"),
+    "Ti_Ttot": ("Inspiratory duty cycle (Ti / Ttot)", ""),
     "Ttot": ("Cycle duration", "s"),
     "PIF": ("Peak inspiratory flow", "L/s"),
     "PEF": ("Peak expiratory flow", "L/s"),
     "dPes": ("Pes swing", "cmH₂O"),
-    "PTPes": ("Simplified PTPes", "cmH₂O·s"),
+    "PTPes": (
+        "Inspiratory Pes area relative to a fixed pre-inspiratory baseline, "
+        "without chest-wall recoil correction.",
+        "cmH₂O·s",
+    ),
     "dPdi": ("Pdi swing", "cmH₂O"),
-    "PTPdi": ("PTPdi", "cmH₂O·s"),
+    "dPga": ("Inspiratory Pga swing relative to its pre-inspiratory baseline", "cmH₂O"),
+    "dPga_corr": ("Inspiratory Pga swing relative to the inspiratory nadir", "cmH₂O"),
+    "dPga_exp": ("Expiratory Pga swing relative to the expiratory nadir", "cmH₂O"),
+    "PTPdi": ("Inspiratory transdiaphragmatic pressure–time product", "cmH₂O·s"),
     "PTPga": ("Inspiratory PTPga", "cmH₂O·s"),
     "PTPga_corr": ("Inspiratory PTPga · nadir", "cmH₂O·s"),
     "PTPga_exp": ("Expiratory PTPga · nadir", "cmH₂O·s"),
+    "TTIdi": ("Diaphragm tension–time index (PTPdi / (Pdi_max × Ttot))", ""),
+    "TTIabd": ("Abdominal tension–time index (PTPga_exp / (Pga_max × Ttot))", ""),
     "WOB": ("Work estimate", "J"),
     "PTP": ("Airway PTP", "cmH₂O·s"),
     "dPmo": ("Airway pressure swing", "cmH₂O"),
@@ -66,9 +79,30 @@ _METRICS = {
     "MAP": ("Mean airway pressure", "cmH₂O"),
 }
 
+_VENTILATION = ("BF", "VT", "VTe", "VE", "VE_exp", "Ti", "Te", "Ti_Ttot")
+_RATE_SUPPORT = {
+    "BF": ("n_timed", "duration_s"),
+    "VE": ("n_volume", "volume_duration_s"),
+    "VE_exp": ("n_expired", "expired_duration_s"),
+}
+_PTP_HELP = "Each PTP rate and its mean per cycle use the same valid cycles."
+
+
+def _metric_groups(reference):
+    pga = "_corr" if reference == "nadir" else ""
+    return (
+        ("Ventilation", _VENTILATION),
+        (
+            "Inspiratory effort",
+            ("dPes", "dPdi", f"dPga{pga}", "PTPes", "PTPdi", f"PTPga{pga}", "TTIdi"),
+        ),
+        ("Expiratory effort", ("dPga_exp", "PTPga_exp", "TTIabd")),
+    )
+
 
 def _metric_value(row, key):
-    return _number(row[key], 3 if key in ("VT", "VTe", "VT_minus_VTe", "Cstat") else 2)
+    precise = ("VT", "VTe", "VT_minus_VTe", "Cstat", "TTIdi", "TTIabd", "Ti_Ttot")
+    return _number(row[key], 3 if key.removesuffix("_mean") in precise else 2)
 
 
 def _table(headers, rows, class_name=None):
@@ -85,12 +119,13 @@ def _cycle_group(label, row, keys):
     values = [
         html.Div(
             [
-                html.Dt(_METRICS[key][0]),
-                html.Dd(f"{_metric_value(row, key)} {_METRICS[key][1]}"),
-            ]
+                html.Dt(key, title=_METRICS[key][0]),
+                html.Dd([_metric_value(row, key), html.Small(_METRICS[key][1])]),
+            ],
+            className="paired-metric" if key in ("VT", "VTe", "VE", "VE_exp") else "",
         )
         for key in keys
-        if key in row and pd.notna(row[key])
+        if pd.notna(row.get(key)) and np.isfinite(row[key])
     ]
     return html.Div([html.H3(label), html.Dl(values)]) if values else None
 
@@ -213,20 +248,6 @@ def create_app(data, review_file):
                     [
                         html.Label("Signals"),
                         dcc.Checklist(id="channels", className="channel-list"),
-                        html.Div(
-                            [
-                                html.Label("Pga reference", htmlFor="pga-reference"),
-                                select(
-                                    "pga-reference",
-                                    [
-                                        ("baseline", "Pre-inspiratory baseline"),
-                                        ("nadir", "Phase nadir"),
-                                    ],
-                                    "baseline",
-                                ),
-                            ],
-                            id="pga-settings",
-                        ),
                     ],
                     className="display-options",
                 ),
@@ -277,7 +298,6 @@ def create_app(data, review_file):
                     ],
                     className="cycle-heading",
                 ),
-                html.Div(id="measurements", className="cycle-metrics"),
             ],
             id="cycle-toolbar",
         )
@@ -305,8 +325,18 @@ def create_app(data, review_file):
                     [
                         html.Details(
                             [
-                                html.Summary("Cycle measurements and references"),
-                                html.Div(id="measurement-details"),
+                                html.Summary("Cycle measurements"),
+                                html.Div(id="measurements", className="detail-groups"),
+                            ],
+                            className="disclosure",
+                            open=True,
+                        ),
+                        html.Details(
+                            [
+                                html.Summary("Additional measurements and references"),
+                                html.Div(
+                                    id="measurement-details", className="detail-groups"
+                                ),
                             ],
                             className="disclosure",
                         ),
@@ -421,7 +451,8 @@ def create_app(data, review_file):
                             [
                                 html.H2("Block summary"),
                                 html.P(
-                                    "Pending cycles are retained until excluded.",
+                                    "Pending cycles are retained until excluded. "
+                                    + _PTP_HELP,
                                     className="muted",
                                 ),
                             ]
@@ -459,6 +490,21 @@ def create_app(data, review_file):
                             "review",
                             "workspace-tabs",
                         ),
+                        html.Div(
+                            [
+                                html.Label("Pga reference", htmlFor="pga-reference"),
+                                select(
+                                    "pga-reference",
+                                    [
+                                        ("baseline", "Pre-INSPI"),
+                                        ("nadir", "Phase nadir"),
+                                    ],
+                                    "baseline",
+                                ),
+                            ],
+                            id="pga-settings",
+                            className="pga-control",
+                        ),
                         html.Span(id="selection-count", className="selection-count"),
                     ],
                     className="workspace-bar",
@@ -481,9 +527,9 @@ def create_app(data, review_file):
         Output("pga-settings", "hidden"),
         Input("workspace-view", "value"),
         Input("trace-view", "value"),
-        Input("channels", "value"),
+        Input("block", "value"),
     )
-    def display_mode(workspace, view, channels):
+    def display_mode(workspace, view, block):
         summary = workspace == "summary"
         mean = view == "mean"
         return (
@@ -492,7 +538,7 @@ def create_app(data, review_file):
             mean,
             mean,
             mean,
-            mean or "Pga" not in (channels or []),
+            (mean and not summary) or "Pga" not in data.channels[block],
         )
 
     @app.callback(
@@ -694,69 +740,32 @@ def create_app(data, review_file):
         if match.empty:
             return f"Cycle {number:02d}", timing, [], []
         row = match.iloc[0]
-        primary = (
-            ("VT", "dPes", "PTPes")
-            if pd.notna(row.get("PTPes"))
-            else ("VT", "PEEP", "dP") if "dP" in row else ("VT", "VTe", "Ti")
-        )
-        tiles = [
-            html.Div(
-                [
-                    html.Span(_METRICS[key][0]),
-                    html.Strong(_metric_value(row, key)),
-                    html.Small(_METRICS[key][1]),
-                ],
-                className="cycle-metric",
-            )
-            for key in primary
-            if key in row
-        ]
         flags = _flag(row)
+        groups = [
+            _cycle_group(label, row, keys) for label, keys in _metric_groups(reference)
+        ]
         details = [
-            _cycle_group(label, row, [key for key in keys if key not in primary])
-            for label, keys in (
+            _cycle_group(
+                "Additional measurements",
+                row,
+                ("Ttot", "PIF", "PEF", "VT_minus_VTe", "VTe_VT", "WOB"),
+            ),
+            _cycle_group(
+                "Airway and mechanics",
+                row,
                 (
-                    "Ventilation",
-                    (
-                        "VT",
-                        "VTe",
-                        "VT_minus_VTe",
-                        "VTe_VT",
-                        "Ti",
-                        "Te",
-                        "Ttot",
-                        "PIF",
-                        "PEF",
-                    ),
+                    "PTP",
+                    "dPmo",
+                    "Pmo_mean",
+                    "PEEP",
+                    "Ppeak",
+                    "Pplat",
+                    "dP",
+                    "Cstat",
+                    "R",
+                    "MAP",
                 ),
-                (
-                    "Effort",
-                    (
-                        "dPes",
-                        "PTPes",
-                        "dPdi",
-                        "PTPdi",
-                        "PTPga_corr" if reference == "nadir" else "PTPga",
-                        "PTPga_exp",
-                        "WOB",
-                    ),
-                ),
-                (
-                    "Airway and mechanics",
-                    (
-                        "PTP",
-                        "dPmo",
-                        "Pmo_mean",
-                        "PEEP",
-                        "Ppeak",
-                        "Pplat",
-                        "dP",
-                        "Cstat",
-                        "R",
-                        "MAP",
-                    ),
-                ),
-            )
+            ),
         ]
         refs = _pressure_references(data, block, number, reference)
         if refs:
@@ -767,13 +776,13 @@ def create_app(data, review_file):
                 )
             )
         return (
-            f"Cycle {number:02d}",
-            timing,
             [
-                *tiles,
+                f"Cycle {number:02d}",
                 html.Span(flags, className="quality-badge") if flags else None,
             ],
-            html.Div(details, className="detail-groups"),
+            timing,
+            groups,
+            details,
         )
 
     @app.callback(
@@ -874,8 +883,9 @@ def create_app(data, review_file):
         Output("selection-count", "children"),
         Input("review-state", "data"),
         Input("block", "value"),
+        Input("pga-reference", "value"),
     )
-    def summary(state, block):
+    def summary(state, block, reference):
         decisions = state["decisions"]
         summary_rows = data.summary(block, decisions)
         all_cycles, retained = summary_rows.iloc[0], summary_rows.iloc[1]
@@ -888,98 +898,10 @@ def create_app(data, review_file):
         if excluded:
             headers.append("All cycles")
         headers.append("Retained data")
-        report = []
-        for heading, fields in (
-            (
-                "Inspiratory effort",
-                (
-                    (
-                        "PTPes_per_min",
-                        "Simplified PTPes / min",
-                        "cmH₂O·s/min",
-                        "PTPes_n",
-                        "PTPes_duration_s",
-                    ),
-                    (
-                        "PTPes_mean",
-                        "Mean PTPes per cycle",
-                        "cmH₂O·s",
-                        "PTPes_n",
-                        "PTPes_duration_s",
-                    ),
-                    (
-                        "PTPdi_per_min",
-                        "PTPdi / min",
-                        "cmH₂O·s/min",
-                        "PTPdi_n",
-                        "PTPdi_duration_s",
-                    ),
-                    (
-                        "PTPdi_mean",
-                        "Mean PTPdi per cycle",
-                        "cmH₂O·s",
-                        "PTPdi_n",
-                        "PTPdi_duration_s",
-                    ),
-                    ("dPes_mean", "Mean Pes swing", "cmH₂O", "dPes_n", None),
-                    ("dPes_median", "Median Pes swing", "cmH₂O", "dPes_n", None),
-                    (
-                        "WOB_per_min",
-                        "Work estimate / min",
-                        "J/min",
-                        "WOB_n",
-                        "WOB_duration_s",
-                    ),
-                    (
-                        "WOB_per_L",
-                        "Work estimate / litre",
-                        "J/L",
-                        "WOB_per_L_n",
-                        "WOB_volume_duration_s",
-                    ),
-                ),
-            ),
-            (
-                "Ventilation",
-                (
-                    (
-                        "BF",
-                        "Breathing frequency",
-                        "breaths/min",
-                        "n_timed",
-                        "duration_s",
-                    ),
-                    (
-                        "VE",
-                        "Inspired ventilation",
-                        "L/min",
-                        "n_volume",
-                        "volume_duration_s",
-                    ),
-                    (
-                        "VE_exp",
-                        "Expired ventilation",
-                        "L/min",
-                        "n_expired",
-                        "expired_duration_s",
-                    ),
-                ),
-            ),
-            (
-                "Expiratory effort",
-                (
-                    (
-                        "PTPga_exp_per_min",
-                        "Expiratory PTPga / min",
-                        "cmH₂O·s/min",
-                        "PTPga_exp_n",
-                        "PTPga_exp_duration_s",
-                    ),
-                ),
-            ),
-        ):
+
+        def render_rows(fields):
             rows = []
-            for key, label, unit, count, duration in fields:
+            for key, base, unit, count, duration in fields:
                 if key not in retained or pd.isna(all_cycles[key]):
                     continue
                 coverage = f"{int(retained[count])} cycles"
@@ -988,18 +910,51 @@ def create_app(data, review_file):
                 rows.append(
                     html.Tr(
                         [
-                            html.Td([html.Span(label), html.Small(unit)]),
-                            html.Td(_number(retained[key]), className="retained-value"),
-                            *([html.Td(_number(all_cycles[key]))] if excluded else []),
+                            html.Td(
+                                [
+                                    html.Span(key, title=_METRICS[base][0]),
+                                    html.Small(unit),
+                                ]
+                            ),
+                            html.Td(
+                                _metric_value(retained, key), className="retained-value"
+                            ),
+                            *(
+                                [html.Td(_metric_value(all_cycles, key))]
+                                if excluded
+                                else []
+                            ),
                             html.Td(coverage, className="muted"),
                         ],
                         className=(
                             "summary-secondary"
-                            if key in ("PTPes_mean", "PTPdi_mean")
+                            if base.startswith("PTP") and key.endswith("_mean")
                             else ""
                         ),
                     )
                 )
+            return rows
+
+        report = []
+        for heading, metrics in _metric_groups(reference):
+            fields = []
+            for base in metrics:
+                unit = _METRICS[base][1]
+                if base in _RATE_SUPPORT:
+                    count, duration = _RATE_SUPPORT[base]
+                    fields.append((base, base, unit, count, duration))
+                elif base.startswith("PTP"):
+                    count, duration = base + "_n", base + "_duration_s"
+                    fields.extend(
+                        (base + suffix, base, unit + interval, count, duration)
+                        for suffix, interval in (
+                            ("_per_min", "/min"),
+                            ("_mean", "/cycle"),
+                        )
+                    )
+                else:
+                    fields.append((base + "_mean", base, unit, base + "_n", None))
+            rows = render_rows(fields)
             if rows:
                 report.append(
                     html.Tr(
@@ -1008,12 +963,32 @@ def create_app(data, review_file):
                     )
                 )
                 report.extend(rows)
-        return (
+        additional = render_rows(
+            (
+                ("dPes_median", "dPes", "cmH₂O", "dPes_n", None),
+                ("WOB_per_min", "WOB", "J/min", "WOB_n", "WOB_duration_s"),
+                ("WOB_per_L", "WOB", "J/L", "WOB_per_L_n", "WOB_volume_duration_s"),
+            )
+        )
+        tables = [
             (
                 _table(headers, report, "summary-table")
                 if report
                 else html.P("No valid measurements in this block.", className="muted")
-            ),
+            )
+        ]
+        if additional:
+            tables.append(
+                html.Details(
+                    [
+                        html.Summary("Additional measurements"),
+                        _table(headers, additional, "summary-table"),
+                    ],
+                    className="disclosure",
+                )
+            )
+        return (
+            tables,
             f'{int(retained["n_cycles"])}/{int(all_cycles["n_cycles"])} retained · {excluded} excluded · {pending} pending',
         )
 
@@ -1043,6 +1018,8 @@ def main():
     parser.add_argument("--flow-unit")
     for channel in ("pressure", "volume", "pes", "pga", "pdi"):
         parser.add_argument(f"--{channel}-col")
+    parser.add_argument("--pdi-max", type=float, help="Measured maximum Pdi (cmH₂O)")
+    parser.add_argument("--pga-max", type=float, help="Measured maximum Pga (cmH₂O)")
     parser.add_argument("--mechanically-ventilated", action="store_true", default=None)
     parser.add_argument("--block", nargs="+", type=int)
     parser.add_argument("--review-file", type=Path)
@@ -1050,6 +1027,10 @@ def main():
     args = parser.parse_args()
     if args.source and args.demo:
         parser.error("Choose a source file or a demo")
+    for arg in ("pdi_max", "pga_max"):
+        maximum = getattr(args, arg)
+        if maximum is not None and (not np.isfinite(maximum) or maximum <= 0):
+            parser.error(f"--{arg.replace('_', '-')} must be finite and positive")
     options = {}
     if args.demo or args.source is None:
         demo = args.demo or "pressures"
@@ -1077,6 +1058,8 @@ def main():
         "pes_col",
         "pga_col",
         "pdi_col",
+        "pdi_max",
+        "pga_max",
         "block",
         "mechanically_ventilated",
     ):

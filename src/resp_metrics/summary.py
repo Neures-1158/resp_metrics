@@ -4,6 +4,11 @@ import numpy as np
 import pandas as pd
 
 _DESCRIPTIVE = (
+    "VT",
+    "VTe",
+    "Ti",
+    "Te",
+    "Ti_Ttot",
     "dPes",
     "dPga",
     "dPga_corr",
@@ -29,7 +34,7 @@ def summarize_cycles(breaths, by=None):
     """
     numeric = {
         column: float
-        for column in ("Ttot", "VT", "VTe", *_DESCRIPTIVE, *_INTEGRALS)
+        for column in ("Ttot", *_DESCRIPTIVE, *_INTEGRALS)
         if column in breaths
     }
     breaths = breaths.astype(numeric)
@@ -86,7 +91,7 @@ def summarize_cycles(breaths, by=None):
                         column + "_per_min": 60 * area / covered if covered else np.nan,
                     }
                 )
-                if column in ("PTPes", "PTPdi"):
+                if column.startswith("PTP"):
                     row[column + "_mean"] = area / len(valid) if len(valid) else np.nan
         if "WOB" in volume:
             valid = volume.loc[np.isfinite(volume["WOB"]) & (volume["VT"] > 0)]

@@ -21,6 +21,7 @@ def test_effort_summaries_use_matching_durations():
             VT=[0.5, 1.0, np.nan, 1.0, 1.0],
             VTe=[0.4, np.nan, 0.8, 1.0, 1.0],
             PTPes=[10.0, 20.0, np.nan, 100.0, 100.0],
+            PTPga_exp=[-1.0, np.nan, 5.0, 100.0, 100.0],
             WOB=[1.0, 3.0, 5.0, 100.0, 100.0],
             dPes=[10.0, 20.0, np.nan, 30.0, np.inf],
         )
@@ -30,6 +31,8 @@ def test_effort_summaries_use_matching_durations():
     assert row["PTPes_mean"] == 15
     assert row["PTPes_duration_s"] == 6
     assert row["PTPes_n"] == 2
+    assert row["PTPga_exp_mean"] == 2
+    assert row["PTPga_exp_per_min"] == 30
     assert row["WOB_per_min"] == 45
     assert row["WOB_per_L"] == pytest.approx(4 / 1.5)
     assert row["WOB_volume_duration_s"] == 6
