@@ -27,6 +27,7 @@ def test_effort_summaries_use_matching_durations():
     )
     row = summarize_cycles(breaths).iloc[0]
     assert row["PTPes_per_min"] == 300
+    assert row["PTPes_mean"] == 15
     assert row["PTPes_duration_s"] == 6
     assert row["PTPes_n"] == 2
     assert row["WOB_per_min"] == 45
@@ -39,6 +40,7 @@ def test_effort_summaries_use_matching_durations():
     empty = summarize_cycles(breaths.iloc[:0]).iloc[0]
     assert pd.isna(empty["VE_exp"]) and pd.isna(empty["WOB_per_L"])
     assert empty["PTPes_n"] == 0
+    assert pd.isna(empty["PTPes_mean"])
 
 
 def cycles():

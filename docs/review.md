@@ -25,31 +25,26 @@ The server binds to `127.0.0.1` with local assets.
 
 ## Review workflow
 
-1. Select the recording block. Choose a cycle from the table, the cycle selector,
-   previous/next buttons, or by clicking the overview trace.
-2. Filter the list by quality flags, pending decisions or exclusions. Order by
-   volume or Pes swing to inspect outliers. Flags are advisory.
-3. Inspect the synchronized channels. The overview keeps extrema within display
-   bins. The selected cycle, including neighbouring context, uses original
-   samples. Zoom and pan are linked across channels. Autoscale restores the full
-   X range of the current view and fits each channel's amplitude after zooming.
-4. The grey window and dashed line show the pre-inspiratory reference. Shaded
-   pressure areas include both positive and negative contributions over the exact
-   integration samples. Switch Pga to phase-nadir mode to inspect corrected
-   inspiration and expiratory integration windows. These references come directly
-   from `effort_from_cycles(details=...)`.
-5. Accept the cycle or exclude it with a reason. Return to pending to remove a
-   decision. Pending cycles contribute to the retained summary. Review is scoped
-   to entire cycles, including all their measurements.
-6. Save the review before closing the tab. Reload saved replaces the current tab's
-   decisions. Export retained CSV downloads the selected block's metric rows.
-
-The **Mean ± SD** control plots the phase-normalized average of retained cycles
-and updates after exclusions. The expandable effort summary includes expired
-ventilation, PTP per minute, work per minute and per litre, and Pes swing statistics.
-
-The summary compares all and retained cycles. BF and VE use the existing
-`summarize_cycles` function and report the duration represented by the data.
+1. Select the recording block. In **Cycle review**, choose a breath from the list
+   or click the recording overview. Previous and next follow the current filter and
+   sort order. Quality flags are advisory.
+2. Inspect the synchronized signals and the key measurements above them. **Display**
+   contains channel switches and the Pga reference. **Autoscale** restores the full
+   time range and fits each channel to its amplitude.
+3. Open **Cycle measurements and references** for the remaining measurements grouped
+   by physiology. The table gives the pressure reference and the actual sample
+   times used for each shaded integral. For Pes and Pdi, the grey band marks the
+   pre-inspiratory reference window. Selecting the Pga nadir shows the inspiratory
+   and expiratory integration areas from their respective nadirs.
+4. Accept the cycle, exclude it with a reason, or return it to pending. Use
+   **Save review** to persist your decisions. **Reload** restores the saved version.
+5. Use **Retained mean ± SD** to inspect the phase-normalized signals across the
+   retained cycles. Individual decisions are available in the single-cycle view.
+6. Open **Block summary** for effort, ventilation and annotation events. PTP is
+   shown first as a rate per minute, with the mean area per cycle directly below.
+   Both use the same valid cycles. Coverage gives the contributing cycle count
+   and duration. The comparison with all cycles appears after an exclusion.
+   **Export retained CSV** downloads the cycle rows for the current block.
 
 ## Persistence and replay
 

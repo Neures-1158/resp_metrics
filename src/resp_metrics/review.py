@@ -36,6 +36,109 @@ def _flag(row):
     return ", ".join(messages)
 
 
+_METRICS = {
+    "VT": ("Inspired tidal volume", "L"),
+    "VTe": ("Expired tidal volume", "L"),
+    "VT_minus_VTe": ("Inspired − expired volume", "L"),
+    "VTe_VT": ("Expired / inspired volume", ""),
+    "Ti": ("Inspiratory time", "s"),
+    "Te": ("Expiratory time", "s"),
+    "Ttot": ("Cycle duration", "s"),
+    "PIF": ("Peak inspiratory flow", "L/s"),
+    "PEF": ("Peak expiratory flow", "L/s"),
+    "dPes": ("Pes swing", "cmH₂O"),
+    "PTPes": ("Simplified PTPes", "cmH₂O·s"),
+    "dPdi": ("Pdi swing", "cmH₂O"),
+    "PTPdi": ("PTPdi", "cmH₂O·s"),
+    "PTPga": ("Inspiratory PTPga", "cmH₂O·s"),
+    "PTPga_corr": ("Inspiratory PTPga · nadir", "cmH₂O·s"),
+    "PTPga_exp": ("Expiratory PTPga · nadir", "cmH₂O·s"),
+    "WOB": ("Work estimate", "J"),
+    "PTP": ("Airway PTP", "cmH₂O·s"),
+    "dPmo": ("Airway pressure swing", "cmH₂O"),
+    "Pmo_mean": ("Mean airway pressure during inspiration", "cmH₂O"),
+    "PEEP": ("PEEP", "cmH₂O"),
+    "Ppeak": ("Peak airway pressure", "cmH₂O"),
+    "Pplat": ("Plateau pressure", "cmH₂O"),
+    "dP": ("Driving pressure", "cmH₂O"),
+    "Cstat": ("Static compliance", "L/cmH₂O"),
+    "R": ("Airway resistance", "cmH₂O·s/L"),
+    "MAP": ("Mean airway pressure", "cmH₂O"),
+}
+
+
+def _metric_value(row, key):
+    return _number(row[key], 3 if key in ("VT", "VTe", "VT_minus_VTe", "Cstat") else 2)
+
+
+def _table(headers, rows, class_name=None):
+    return html.Table(
+        [
+            html.Thead(html.Tr([html.Th(label, scope="col") for label in headers])),
+            html.Tbody(rows),
+        ],
+        className=class_name,
+    )
+
+
+def _cycle_group(label, row, keys):
+    values = [
+        html.Div(
+            [
+                html.Dt(_METRICS[key][0]),
+                html.Dd(f"{_metric_value(row, key)} {_METRICS[key][1]}"),
+            ]
+        )
+        for key in keys
+        if key in row and pd.notna(row[key])
+    ]
+    return html.Div([html.H3(label), html.Dl(values)]) if values else None
+
+
+def _pressure_references(data, block, number, reference):
+    ref = data.details[block].get(number)
+    if ref is None:
+        return None
+    frame = data.frames[block]
+    rows = []
+    for channel in ("Pes", "Pdi", "Pga"):
+        if channel not in frame:
+            continue
+        first, last = ref["inspi_index"], ref["expi_index"]
+        definitions = [(channel, ref[channel + "_baseline"], first, last)]
+        if channel == "Pga" and reference == "nadir":
+            definitions = [
+                (label, frame[channel].iloc[lo], lo, hi)
+                for label, lo, hi in (
+                    ("Pga · inspiration", ref["pga_nadir_index"], last),
+                    (
+                        "Pga · expiration",
+                        ref["pga_exp_nadir_index"],
+                        ref["next_inspi_index"],
+                    ),
+                )
+                if lo is not None and hi is not None
+            ]
+        rows.extend(
+            html.Tr(
+                [
+                    html.Td(label),
+                    html.Td(_number(base)),
+                    html.Td(
+                        f"{frame['time_block'].iloc[lo]:.3f}–{frame['time_block'].iloc[hi]:.3f}"
+                    ),
+                ]
+            )
+            for label, base, lo, hi in definitions
+            if np.isfinite(base)
+        )
+    return (
+        _table(("Signal", "Reference · cmH₂O", "Integration range · s"), rows)
+        if rows
+        else None
+    )
+
+
 def create_app(data, review_file):
     """Build a single-recording app with browser-local decisions and disk saves."""
     review_file = Path(review_file).resolve()
@@ -48,298 +151,321 @@ def create_app(data, review_file):
     first_block = data.blocks[0]
 
     def layout():
-        initial = data.load(review_file)
-        return html.Div(
+        def select(id, choices, value):
+            return dcc.Dropdown(
+                id=id,
+                options=[{"value": key, "label": label} for key, label in choices],
+                value=value,
+                clearable=False,
+            )
+
+        def segmented(id, choices, value, style):
+            return dcc.RadioItems(
+                id=id,
+                options=dict(choices),
+                value=value,
+                className=style,
+            )
+
+        header = html.Header(
             [
-                dcc.Store(id="review-state", data=initial),
-                dcc.Download(id="csv-download"),
-                html.Header(
+                html.Div(
                     [
-                        html.Div(
-                            [
-                                html.Span("resp_metrics", className="wordmark"),
-                                html.Span("RESEARCH TOOLS", className="eyebrow"),
-                            ]
-                        ),
-                        html.Div(
-                            [
-                                html.Span("Local review", className="local-label"),
-                                html.Button(
-                                    "Reload saved",
-                                    id="reload-review",
-                                    title="Replace this tab's decisions with the saved review",
-                                ),
-                                html.Button(
-                                    "Save review", id="save-review", className="primary"
-                                ),
-                            ],
-                            className="header-actions",
-                        ),
+                        html.H1("resp_metrics"),
+                        html.Div(data.source.name, className="source"),
                     ],
-                    className="topbar",
+                    className="recording",
                 ),
-                html.Section(
+                html.Div(
                     [
                         html.Div(
                             [
-                                html.P(data.source.name, className="source"),
-                                html.H1("Breath review"),
-                                html.P(
-                                    "Inspect the traces. Record your decisions.",
-                                    className="subtitle",
-                                ),
-                            ]
-                        ),
-                        html.Div(
-                            [
-                                html.Label("Recording block", htmlFor="block"),
-                                dcc.Dropdown(
-                                    id="block",
-                                    options=[
-                                        {"label": f"Block {n}", "value": n}
-                                        for n in data.blocks
-                                    ],
-                                    value=first_block,
-                                    clearable=False,
+                                html.Label("Block", htmlFor="block"),
+                                select(
+                                    "block",
+                                    [(n, str(n)) for n in data.blocks],
+                                    first_block,
                                 ),
                             ],
                             className="block-control",
                         ),
+                        html.Button(
+                            "Reload",
+                            id="reload-review",
+                            title=f"Reload saved decisions from {review_file.name}",
+                        ),
+                        html.Button(
+                            "Save review",
+                            id="save-review",
+                            className="primary",
+                            title=f"Save decisions to {review_file.name}",
+                        ),
                     ],
-                    className="page-heading",
+                    className="header-actions",
+                ),
+            ],
+            className="topbar",
+        )
+        display = html.Details(
+            [
+                html.Summary("Display"),
+                html.Div(
+                    [
+                        html.Label("Signals"),
+                        dcc.Checklist(id="channels", className="channel-list"),
+                        html.Div(
+                            [
+                                html.Label("Pga reference", htmlFor="pga-reference"),
+                                select(
+                                    "pga-reference",
+                                    [
+                                        ("baseline", "Pre-inspiratory baseline"),
+                                        ("nadir", "Phase nadir"),
+                                    ],
+                                    "baseline",
+                                ),
+                            ],
+                            id="pga-settings",
+                        ),
+                    ],
+                    className="display-options",
+                ),
+            ],
+            className="display-control",
+        )
+        toolbar = html.Div(
+            [
+                segmented(
+                    "trace-view",
+                    [("cycle", "Single cycle"), ("mean", "Retained mean ± SD")],
+                    "cycle",
+                    "segmented",
                 ),
                 html.Div(
-                    id="save-status",
-                    children="Decisions are kept in this tab until you save.",
-                    role="status",
-                    className="save-status",
-                ),
-                html.Section(id="summary", className="summary-strip"),
-                html.Main(
                     [
-                        html.Aside(
-                            [
-                                html.Div(
-                                    [
-                                        html.H2("Cycles"),
-                                        html.Span(id="cycle-count", className="muted"),
-                                    ],
-                                    className="section-heading",
-                                ),
-                                html.Label("Show", htmlFor="cycle-filter"),
-                                dcc.Dropdown(
-                                    id="cycle-filter",
-                                    options=[
-                                        {"label": label, "value": key}
-                                        for key, label in (
-                                            ("all", "All cycles"),
-                                            ("flagged", "Quality flags"),
-                                            ("excluded", "Excluded"),
-                                            ("pending", "Awaiting review"),
-                                        )
-                                    ],
-                                    value="all",
-                                    clearable=False,
-                                ),
-                                html.Label("Order", htmlFor="cycle-order"),
-                                dcc.Dropdown(
-                                    id="cycle-order",
-                                    options=[
-                                        {"label": label, "value": key}
-                                        for key, label in (
-                                            ("time", "Recording order"),
-                                            ("VT", "Lowest VT first"),
-                                            ("dPes", "Largest Pes swing first"),
-                                        )
-                                    ],
-                                    value="time",
-                                    clearable=False,
-                                ),
-                                html.Div(id="cycle-table", className="cycle-table"),
-                            ],
-                            className="panel cycle-sidebar",
+                        html.Button(
+                            "Autoscale",
+                            id="autoscale",
+                            title="Restore the full time range and fit each channel",
                         ),
-                        html.Section(
+                        display,
+                    ],
+                    className="plot-actions",
+                ),
+            ],
+            className="signal-toolbar",
+        )
+        cycle_toolbar = html.Div(
+            [
+                html.Div(
+                    [
+                        html.Div(
                             [
-                                html.Div(
-                                    [
-                                        html.H2("Recording overview"),
-                                        html.Span(
-                                            "Click the trace to select a breath",
-                                            className="muted",
-                                        ),
-                                    ],
-                                    className="section-heading",
+                                html.Button(
+                                    "‹",
+                                    id="previous",
+                                    **{"aria-label": "Previous cycle"},
                                 ),
+                                html.H2(id="cycle-title"),
+                                html.Button(
+                                    "›", id="next", **{"aria-label": "Next cycle"}
+                                ),
+                            ],
+                            className="cycle-navigation",
+                        ),
+                        html.Span(id="cycle-timing", className="muted"),
+                    ],
+                    className="cycle-heading",
+                ),
+                html.Div(id="measurements", className="cycle-metrics"),
+            ],
+            id="cycle-toolbar",
+        )
+        signal_panel = html.Section(
+            [
+                toolbar,
+                cycle_toolbar,
+                dcc.Loading(
+                    dcc.Graph(
+                        id="signals",
+                        config={
+                            "displaylogo": False,
+                            "scrollZoom": True,
+                            "modeBarButtonsToRemove": [
+                                "lasso2d",
+                                "select2d",
+                                "autoScale2d",
+                                "resetScale2d",
+                            ],
+                        },
+                    ),
+                    type="dot",
+                ),
+                html.Div(
+                    [
+                        html.Details(
+                            [
+                                html.Summary("Cycle measurements and references"),
+                                html.Div(id="measurement-details"),
+                            ],
+                            className="disclosure",
+                        ),
+                        html.Details(
+                            [
+                                html.Summary("Recording overview · click flow to jump"),
                                 dcc.Graph(
                                     id="overview", config={"displayModeBar": False}
                                 ),
-                                html.Div(
-                                    [
-                                        html.Div(
-                                            [
-                                                html.Button(
-                                                    "←",
-                                                    id="previous",
-                                                    title="Previous cycle",
-                                                    **{"aria-label": "Previous cycle"},
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="cycle", clearable=False
-                                                ),
-                                                html.Button(
-                                                    "→",
-                                                    id="next",
-                                                    title="Next cycle",
-                                                    **{"aria-label": "Next cycle"},
-                                                ),
-                                            ],
-                                            className="cycle-navigation",
-                                        ),
-                                        html.Div(id="cycle-timing", className="muted"),
-                                    ],
-                                    className="cycle-toolbar",
-                                ),
-                                html.Div(
-                                    [
-                                        dcc.RadioItems(
-                                            id="trace-view",
-                                            options=[
-                                                {
-                                                    "label": "Single cycle",
-                                                    "value": "cycle",
-                                                },
-                                                {"label": "Mean ± SD", "value": "mean"},
-                                            ],
-                                            value="cycle",
-                                            inline=True,
-                                            className="channel-list",
-                                        ),
-                                        dcc.Checklist(
-                                            id="channels",
-                                            inline=True,
-                                            className="channel-list",
-                                        ),
-                                        html.Button(
-                                            "Autoscale",
-                                            id="autoscale",
-                                            title="Reset the full X range and fit each channel's amplitude",
-                                        ),
-                                        dcc.Dropdown(
-                                            id="pga-reference",
-                                            options=[
-                                                {
-                                                    "label": "Pga · baseline",
-                                                    "value": "baseline",
-                                                },
-                                                {
-                                                    "label": "Pga · phase nadir",
-                                                    "value": "nadir",
-                                                },
-                                            ],
-                                            value="baseline",
-                                            clearable=False,
-                                        ),
-                                    ],
-                                    className="plot-controls",
-                                ),
-                                dcc.Loading(
-                                    dcc.Graph(
-                                        id="signals",
-                                        config={
-                                            "displaylogo": False,
-                                            "scrollZoom": True,
-                                            "modeBarButtonsToRemove": [
-                                                "lasso2d",
-                                                "select2d",
-                                            ],
-                                        },
-                                    ),
-                                    type="dot",
-                                ),
-                                html.Div(
-                                    [
-                                        html.Span("Inspiration", className="inspi-key"),
-                                        html.Span(
-                                            "Expiration onset", className="expi-key"
-                                        ),
-                                        html.Span(
-                                            "Shaded areas follow the selected pressure reference.",
-                                            className="muted",
-                                        ),
-                                    ],
-                                    className="plot-key",
-                                ),
                             ],
-                            className="panel signal-panel",
+                            className="disclosure",
+                            open=True,
                         ),
-                        html.Aside(
+                    ],
+                    id="cycle-details",
+                ),
+            ],
+            className="panel signal-panel",
+        )
+        decision_panel = html.Section(
+            [
+                html.Div(
+                    [html.H2("Decision"), html.Div(id="decision-status")],
+                    className="section-heading",
+                ),
+                html.Div(
+                    [
+                        html.Button("Accept", id="accept-cycle", className="primary"),
+                        html.Button("Exclude", id="exclude-cycle", className="exclude"),
+                    ],
+                    className="decision-actions",
+                ),
+                html.Label(
+                    "Exclusion reason", htmlFor="reason", className="reason-label"
+                ),
+                dcc.Input(
+                    id="reason",
+                    type="text",
+                    maxLength=2000,
+                    placeholder="Reason required to exclude",
+                ),
+                html.Button(
+                    "Return to pending", id="reset-cycle", className="text-button"
+                ),
+            ],
+            className="panel decision-panel",
+        )
+        cycle_panel = html.Section(
+            [
+                html.Div(
+                    [
+                        html.H2("Cycle list"),
+                        html.Span(id="cycle-count", className="muted"),
+                    ],
+                    className="section-heading",
+                ),
+                html.Div(
+                    [
+                        html.Div(
                             [
-                                html.H2("Selected breath"),
-                                html.Div(id="measurements"),
-                                html.Div(
-                                    id="decision-status", className="decision-status"
-                                ),
-                                html.Label("Reason for exclusion", htmlFor="reason"),
-                                dcc.Textarea(
-                                    id="reason",
-                                    placeholder="e.g. swallow, displaced marker…",
-                                    maxLength=2000,
-                                ),
-                                html.Div(
+                                html.Label("Filter", htmlFor="cycle-filter"),
+                                select(
+                                    "cycle-filter",
                                     [
-                                        html.Button(
-                                            "Accept",
-                                            id="accept-cycle",
-                                            className="primary",
-                                        ),
-                                        html.Button(
-                                            "Exclude",
-                                            id="exclude-cycle",
-                                            className="exclude",
-                                        ),
+                                        ("all", "All"),
+                                        ("flagged", "Flagged"),
+                                        ("excluded", "Excluded"),
+                                        ("pending", "Pending"),
                                     ],
-                                    className="decision-actions",
+                                    "all",
                                 ),
-                                html.Button(
-                                    "Return to pending",
-                                    id="reset-cycle",
-                                    className="text-button",
+                            ]
+                        ),
+                        html.Div(
+                            [
+                                html.Label("Sort", htmlFor="cycle-order"),
+                                select(
+                                    "cycle-order",
+                                    [
+                                        ("time", "Time"),
+                                        ("VT", "Lowest VT"),
+                                        ("dPes", "Largest ΔPes"),
+                                    ],
+                                    "time",
                                 ),
-                                html.Hr(),
-                                html.H3("Analysis selection"),
-                                html.P(id="selection-count", className="muted"),
-                                html.Button(
-                                    "Export retained CSV",
-                                    id="export-csv",
-                                    className="full-width",
-                                ),
-                            ],
-                            className="panel decision-panel",
+                            ]
                         ),
                     ],
-                    className="workspace",
+                    className="cycle-filters",
                 ),
-                html.Details(
+                html.Div(id="cycle-table", className="cycle-table"),
+            ],
+            className="panel cycle-panel",
+        )
+        review_view = html.Div(
+            [
+                signal_panel,
+                html.Aside(
+                    [decision_panel, cycle_panel],
+                    id="review-sidebar",
+                    className="review-sidebar",
+                ),
+            ],
+            id="review-view",
+            className="workspace",
+        )
+        summary_view = html.Section(
+            [
+                html.Div(
                     [
-                        html.Summary("Effort and expired-volume summaries"),
-                        html.Div(id="effort-summary"),
+                        html.Div(
+                            [
+                                html.H2("Block summary"),
+                                html.P(
+                                    "Pending cycles are retained until excluded.",
+                                    className="muted",
+                                ),
+                            ]
+                        ),
+                        html.Button("Export retained CSV", id="export-csv"),
                     ],
-                    className="panel qc-panel",
+                    className="summary-heading",
                 ),
+                html.Div(id="summary", className="summary-groups"),
                 html.Details(
                     [
-                        html.Summary("Annotation review events"),
+                        html.Summary(
+                            id="qc-title", children="Annotation review events"
+                        ),
                         html.Div(id="qc-events"),
                     ],
-                    className="panel qc-panel",
+                    className="disclosure",
                 ),
-                html.Footer(
+            ],
+            id="summary-view",
+            className="panel summary-panel",
+            hidden=True,
+        )
+        return html.Div(
+            [
+                dcc.Store(id="review-state", data=data.load(review_file)),
+                dcc.Store(id="cycle"),
+                dcc.Download(id="csv-download"),
+                header,
+                html.Nav(
                     [
-                        html.Span("Dash + Plotly proof of concept"),
-                        html.Span(f"Review file · {review_file.name}"),
-                    ]
+                        segmented(
+                            "workspace-view",
+                            [("review", "Cycle review"), ("summary", "Block summary")],
+                            "review",
+                            "workspace-tabs",
+                        ),
+                        html.Span(id="selection-count", className="selection-count"),
+                    ],
+                    className="workspace-bar",
+                    **{"aria-label": "Workspace"},
                 ),
+                html.Main([review_view, summary_view]),
+                html.Div(id="save-status", role="status", className="save-status"),
             ],
             className="app-shell",
         )
@@ -347,17 +473,38 @@ def create_app(data, review_file):
     app.layout = layout
 
     @app.callback(
-        Output("cycle", "options"),
-        Output("cycle", "value"),
+        Output("review-view", "hidden"),
+        Output("summary-view", "hidden"),
+        Output("cycle-toolbar", "hidden"),
+        Output("cycle-details", "hidden"),
+        Output("review-sidebar", "hidden"),
+        Output("pga-settings", "hidden"),
+        Input("workspace-view", "value"),
+        Input("trace-view", "value"),
+        Input("channels", "value"),
+    )
+    def display_mode(workspace, view, channels):
+        summary = workspace == "summary"
+        mean = view == "mean"
+        return (
+            summary,
+            not summary,
+            mean,
+            mean,
+            mean,
+            mean or "Pga" not in (channels or []),
+        )
+
+    @app.callback(
+        Output("cycle", "data"),
         Output("channels", "options"),
         Output("channels", "value"),
         Input("block", "value"),
     )
     def change_block(block):
-        cycles = data.result["cycles"][block]["n_cycle"].astype(int).tolist()
+        cycles = data.result["cycles"][block]["n_cycle"]
         return (
-            [{"label": f"Cycle {n:02d}", "value": n} for n in cycles],
-            cycles[0] if cycles else None,
+            int(cycles.iloc[0]) if not cycles.empty else None,
             [
                 {
                     "label": data.parameters["pressure_col"] if ch == "Airway" else ch,
@@ -368,35 +515,71 @@ def create_app(data, review_file):
             data.channels[block],
         )
 
+    def queue(block, selection, order, state):
+        frame = data.result["ventilatory"][block]
+        if order in frame:
+            frame = frame.sort_values(
+                order, ascending=(order != "dPes"), na_position="last", kind="stable"
+            )
+        decisions = state["decisions"]
+        for row in frame.to_dict("records"):
+            number = int(row["n_cycle"])
+            status = decisions.get(cycle_key(block, number), {}).get(
+                "status", "pending"
+            )
+            flag = _flag(row)
+            if (selection == "flagged" and not flag) or (
+                selection in ("excluded", "pending") and status != selection
+            ):
+                continue
+            yield row, number, status, flag
+
     @app.callback(
-        Output("cycle", "value", allow_duplicate=True),
+        Output("cycle", "data", allow_duplicate=True),
         Input("previous", "n_clicks"),
         Input("next", "n_clicks"),
         Input({"type": "choose-cycle", "index": ALL}, "n_clicks"),
         Input("overview", "clickData"),
         State("block", "value"),
-        State("cycle", "value"),
+        State("cycle", "data"),
         State({"type": "choose-cycle", "index": ALL}, "id"),
+        State("cycle-filter", "value"),
+        State("cycle-order", "value"),
+        State("review-state", "data"),
         prevent_initial_call=True,
     )
-    def navigate(_previous, _next, _clicks, click, block, number, button_ids):
+    def navigate(
+        _previous,
+        _next,
+        clicks,
+        click,
+        block,
+        number,
+        button_ids,
+        selection,
+        order,
+        state,
+    ):
         trigger = ctx.triggered_id
         cycles = data.result["cycles"][block]
-        numbers = cycles["n_cycle"].astype(int).tolist()
-        if not numbers:
-            return no_update
         if isinstance(trigger, dict):
             clicked = [item["index"] for item in button_ids].index(trigger["index"])
-            return trigger["index"] if _clicks[clicked] else no_update
-        if trigger == "overview" and click:
+            return trigger["index"] if clicks[clicked] else no_update
+        if trigger == "overview":
+            if not click:
+                return no_update
             time = click["points"][0]["x"]
             match = cycles.loc[
                 (cycles["t_inspi"] <= time) & (time < cycles["t_next_inspi"])
             ]
             return int(match.iloc[0]["n_cycle"]) if not match.empty else no_update
-        index = numbers.index(number) if number in numbers else 0
+        numbers = [n for _, n, _, _ in queue(block, selection, order, state)]
+        if not numbers:
+            return no_update
+        if number not in numbers:
+            return numbers[-1] if trigger == "previous" else numbers[0]
         offset = -1 if trigger == "previous" else 1
-        return numbers[min(max(0, index + offset), len(numbers) - 1)]
+        return numbers[min(max(0, numbers.index(number) + offset), len(numbers) - 1)]
 
     @app.callback(
         Output("cycle-table", "children"),
@@ -405,74 +588,70 @@ def create_app(data, review_file):
         Input("cycle-filter", "value"),
         Input("cycle-order", "value"),
         Input("review-state", "data"),
-        Input("cycle", "value"),
+        Input("cycle", "data"),
     )
     def cycle_table(block, selection, order, state, selected):
-        frame = data.result["ventilatory"][block]
-        if order in frame:
-            frame = frame.sort_values(
-                order, ascending=(order != "dPes"), na_position="last"
+        key, label, digits = {
+            "VT": ("VT", "VT · L", 3),
+            "dPes": ("dPes", "ΔPes · cmH₂O", 1),
+        }.get(order, ("t_inspi", "Onset · s", 2))
+        rows = [
+            html.Tr(
+                [
+                    html.Td(
+                        html.Button(
+                            f"{number:02d}",
+                            id={"type": "choose-cycle", "index": number},
+                            n_clicks=0,
+                            title=f"Inspect cycle {number}",
+                            className="cycle-link",
+                            **{
+                                "aria-current": (
+                                    "true" if number == selected else "false"
+                                )
+                            },
+                        )
+                    ),
+                    html.Td(_number(row.get(key), digits)),
+                    html.Td(
+                        [
+                            html.Span(
+                                status.capitalize(), className=f"status {status}"
+                            ),
+                            html.Small(flag, className="queue-flag") if flag else None,
+                        ]
+                    ),
+                ],
+                className="selected-row" if number == selected else "",
             )
-        rows = []
-        for row in frame.to_dict("records"):
-            number = int(row["n_cycle"])
-            status = (
-                state["decisions"]
-                .get(cycle_key(block, number), {})
-                .get("status", "pending")
-            )
-            flag = _flag(row)
-            if (
-                (selection == "flagged" and not flag)
-                or (selection == "excluded" and status != "excluded")
-                or (selection == "pending" and status != "pending")
-            ):
-                continue
-            rows.append(
-                html.Tr(
-                    [
-                        html.Td(
-                            html.Button(
-                                f"{number:02d}",
-                                id={"type": "choose-cycle", "index": number},
-                                n_clicks=0,
-                                title=f"Inspect cycle {number}",
-                                className="cycle-link",
-                            )
-                        ),
-                        html.Td(_number(row["VT"], 3)),
-                        html.Td(
-                            [
-                                html.Span(
-                                    status.capitalize(), className=f"status {status}"
-                                ),
-                                html.Small(flag),
-                            ]
-                        ),
-                    ],
-                    className="selected-row" if number == selected else "",
-                )
-            )
-        table = html.Table(
-            [
-                html.Thead(
-                    html.Tr([html.Th("Cycle"), html.Th("VT · L"), html.Th("Review")])
-                ),
-                html.Tbody(rows),
-            ]
-        )
+            for row, number, status, flag in queue(block, selection, order, state)
+        ]
         return (
-            table if rows else html.P("No cycles match this filter.", className="muted")
-        ), f"{len(rows)} shown"
+            (
+                _table(("Cycle", label, "Review"), rows)
+                if rows
+                else html.P("No cycles match this filter.", className="muted")
+            ),
+            f"{len(rows)} shown",
+        )
 
     @app.callback(
         Output("overview", "figure"),
-        Output("signals", "figure"),
-        Output("cycle-timing", "children"),
-        Output("measurements", "children"),
-        Output("qc-events", "children"),
         Input("block", "value"),
-        Input("cycle", "value"),
+        Input("cycle", "data"),
+    )
+    def overview(block, number):
+        number = (
+            number
+            if number is not None and cycle_key(block, number) in data.cycles
+            else None
+        )
+        return overview_figure(data, block, number)
+
+    @app.callback(
+        Output("signals", "figure"),
+        Input("block", "value"),
+        Input("cycle", "data"),
         Input("channels", "value"),
         Input("pga-reference", "value"),
         Input("autoscale", "n_clicks"),
@@ -480,59 +659,131 @@ def create_app(data, review_file):
         Input("review-state", "data"),
     )
     def figures(block, number, channels, reference, scale_clicks, view, state):
+        number = (
+            number
+            if number is not None and cycle_key(block, number) in data.cycles
+            else None
+        )
         figure = (
             mean_cycle_figure(data, block, channels or [], state["decisions"])
             if view == "mean"
             else cycle_figure(data, block, number, channels or [], reference)
         )
-        if ctx.triggered_id == "autoscale" and number is not None and channels:
+        if ctx.triggered_id == "autoscale":
             figure = autoscale_figure(figure, scale_clicks)
-        timing, measures = "Select a cycle", []
-        if number is not None:
-            cycle = data.cycles[cycle_key(block, number)]
-            timing = f'{cycle["t_inspi"]:.3f} – {cycle["t_next_inspi"]:.3f} s'
-            frame = data.result["ventilatory"][block]
-            match = frame.loc[frame["n_cycle"] == number]
-            if not match.empty:
-                row = match.iloc[0]
-                fields = [
-                    ("VT", "Inspired volume", "L"),
-                    ("VTe", "Expired volume", "L"),
-                    ("BF", "Frequency", "/min"),
-                    ("Ti", "Inspiration", "s"),
-                    ("dPes", "Pes swing", "cmH₂O"),
-                    ("PTPes", "PTPes", "cmH₂O·s"),
-                    ("WOB", "Work estimate", "J"),
-                    ("dP", "Driving pressure", "cmH₂O"),
-                ]
-                measures = [
-                    html.Div(
-                        [
-                            html.Span(label),
-                            html.Strong(
-                                _number(row[key], 3 if key in ("VT", "VTe") else 2)
-                            ),
-                            html.Small(unit),
-                        ],
-                        className="measure",
-                    )
-                    for key, label, unit in fields
-                    if key in row
-                ]
-                if "PTPga" in row:
-                    key = "PTPga_corr" if reference == "nadir" else "PTPga"
-                    measures.append(
-                        html.Div(
-                            [
-                                html.Span(key),
-                                html.Strong(_number(row[key])),
-                                html.Small("cmH₂O·s"),
-                            ],
-                            className="measure",
-                        )
-                    )
+        return figure
+
+    @app.callback(
+        Output("cycle-title", "children"),
+        Output("cycle-timing", "children"),
+        Output("measurements", "children"),
+        Output("measurement-details", "children"),
+        Input("block", "value"),
+        Input("cycle", "data"),
+        Input("pga-reference", "value"),
+    )
+    def measurements(block, number, reference):
+        cycle = (
+            data.cycles.get(cycle_key(block, number)) if number is not None else None
+        )
+        if cycle is None:
+            return "No cycle selected", "", [], []
+        frame = data.result["ventilatory"][block]
+        match = frame.loc[frame["n_cycle"] == number]
+        timing = f'{cycle["t_inspi"]:.3f}–{cycle["t_next_inspi"]:.3f} s'
+        if match.empty:
+            return f"Cycle {number:02d}", timing, [], []
+        row = match.iloc[0]
+        primary = (
+            ("VT", "dPes", "PTPes")
+            if pd.notna(row.get("PTPes"))
+            else ("VT", "PEEP", "dP") if "dP" in row else ("VT", "VTe", "Ti")
+        )
+        tiles = [
+            html.Div(
+                [
+                    html.Span(_METRICS[key][0]),
+                    html.Strong(_metric_value(row, key)),
+                    html.Small(_METRICS[key][1]),
+                ],
+                className="cycle-metric",
+            )
+            for key in primary
+            if key in row
+        ]
+        flags = _flag(row)
+        details = [
+            _cycle_group(label, row, [key for key in keys if key not in primary])
+            for label, keys in (
+                (
+                    "Ventilation",
+                    (
+                        "VT",
+                        "VTe",
+                        "VT_minus_VTe",
+                        "VTe_VT",
+                        "Ti",
+                        "Te",
+                        "Ttot",
+                        "PIF",
+                        "PEF",
+                    ),
+                ),
+                (
+                    "Effort",
+                    (
+                        "dPes",
+                        "PTPes",
+                        "dPdi",
+                        "PTPdi",
+                        "PTPga_corr" if reference == "nadir" else "PTPga",
+                        "PTPga_exp",
+                        "WOB",
+                    ),
+                ),
+                (
+                    "Airway and mechanics",
+                    (
+                        "PTP",
+                        "dPmo",
+                        "Pmo_mean",
+                        "PEEP",
+                        "Ppeak",
+                        "Pplat",
+                        "dP",
+                        "Cstat",
+                        "R",
+                        "MAP",
+                    ),
+                ),
+            )
+        ]
+        refs = _pressure_references(data, block, number, reference)
+        if refs:
+            details.append(
+                html.Div(
+                    [html.H3("Pressure references"), refs],
+                    className="reference-details",
+                )
+            )
+        return (
+            f"Cycle {number:02d}",
+            timing,
+            [
+                *tiles,
+                html.Span(flags, className="quality-badge") if flags else None,
+            ],
+            html.Div(details, className="detail-groups"),
+        )
+
+    @app.callback(
+        Output("qc-events", "children"),
+        Output("qc-title", "children"),
+        Input("block", "value"),
+    )
+    def qc_events(block):
         qc = data.result["qc"][block]
-        events = [
+        rows = [
             html.Tr(
                 [
                     html.Td(_number(row["time_block"], 3)),
@@ -542,33 +793,20 @@ def create_app(data, review_file):
             )
             for row in qc.to_dict("records")
         ]
-        events_table = html.Table(
-            [
-                html.Thead(
-                    html.Tr(
-                        [
-                            html.Th("Block time · s"),
-                            html.Th("Comment"),
-                            html.Th("Review event"),
-                        ]
-                    )
-                ),
-                html.Tbody(events),
-            ]
-        )
         return (
-            overview_figure(data, block, number),
-            figure,
-            timing,
-            measures,
-            events_table,
+            (
+                _table(("Block time · s", "Comment", "Event"), rows)
+                if rows
+                else html.P("No annotation events in this block.", className="muted")
+            ),
+            f"Annotation review events · {len(rows)}",
         )
 
     @app.callback(
         Output("reason", "value"),
         Output("decision-status", "children"),
         Input("block", "value"),
-        Input("cycle", "value"),
+        Input("cycle", "data"),
         Input("review-state", "data"),
     )
     def decision_display(block, number, state):
@@ -577,9 +815,14 @@ def create_app(data, review_file):
             if number is not None
             else {}
         )
+        status = decision.get("status", "pending")
         return (
             decision.get("reason", ""),
-            decision.get("status", "pending").capitalize(),
+            (
+                html.Span(status.capitalize(), className=f"decision-badge {status}")
+                if number is not None
+                else "No cycle selected"
+            ),
         )
 
     @app.callback(
@@ -591,7 +834,7 @@ def create_app(data, review_file):
         Input("save-review", "n_clicks"),
         Input("reload-review", "n_clicks"),
         State("block", "value"),
-        State("cycle", "value"),
+        State("cycle", "data"),
         State("reason", "value"),
         State("review-state", "data"),
         prevent_initial_call=True,
@@ -629,7 +872,6 @@ def create_app(data, review_file):
     @app.callback(
         Output("summary", "children"),
         Output("selection-count", "children"),
-        Output("effort-summary", "children"),
         Input("review-state", "data"),
         Input("block", "value"),
     )
@@ -641,100 +883,138 @@ def create_app(data, review_file):
             cycle_key(block, n) not in decisions
             for n in data.result["cycles"][block]["n_cycle"]
         )
-        cards = [
-            html.Div(
-                [
-                    html.Span("RETAINED CYCLES"),
-                    html.Strong(
-                        f'{int(retained["n_cycles"])} / {int(all_cycles["n_cycles"])}'
+        excluded = int(all_cycles["n_cycles"] - retained["n_cycles"])
+        headers = ["Measure", "Retained"]
+        if excluded:
+            headers.append("All cycles")
+        headers.append("Retained data")
+        report = []
+        for heading, fields in (
+            (
+                "Inspiratory effort",
+                (
+                    (
+                        "PTPes_per_min",
+                        "Simplified PTPes / min",
+                        "cmH₂O·s/min",
+                        "PTPes_n",
+                        "PTPes_duration_s",
                     ),
-                    html.Small(f"{pending} awaiting review"),
-                ],
-                className="summary-card",
-            )
-        ]
-        for key, label, unit in (
-            ("duration_s", "COVERED TIME", "s"),
-            ("BF", "FREQUENCY", "breaths/min"),
-            ("VE", "VENTILATION", "L/min"),
-        ):
-            cards.append(
-                html.Div(
-                    [
-                        html.Span(label),
-                        html.Strong([_number(retained[key]), html.Small(unit)]),
-                        html.Small(f"All cycles · {_number(all_cycles[key])}"),
-                    ],
-                    className="summary-card",
-                )
-            )
-        extra = []
-        for key, label, unit in (
-            ("VE_exp", "Expired ventilation", "L/min"),
-            ("PTPes_per_min", "PTPes / min", "cmH₂O·s/min"),
-            ("PTPdi_per_min", "PTPdi / min", "cmH₂O·s/min"),
-            ("PTPga_exp_per_min", "Expiratory PTPga / min", "cmH₂O·s/min"),
-            ("WOB_per_min", "Work estimate / min", "J/min"),
-            ("WOB_per_L", "Work estimate / litre", "J/L"),
-            ("dPes_mean", "Mean Pes swing", "cmH₂O"),
-            ("dPes_median", "Median Pes swing", "cmH₂O"),
-        ):
-            if key in retained:
-                stem = key.removesuffix("_per_min")
-                duration = retained.get(
-                    stem + "_duration_s",
-                    retained.get("expired_duration_s") if key == "VE_exp" else None,
-                )
-                count = retained.get(
-                    stem + "_n", retained.get("n_expired") if key == "VE_exp" else None
-                )
-                if key == "WOB_per_L":
-                    count, duration = (
-                        retained["WOB_per_L_n"],
-                        retained["WOB_volume_duration_s"],
-                    )
-                if key in ("dPes_mean", "dPes_median"):
-                    count = retained.get("dPes_n")
-                    coverage = f"{int(count)} valid cycles"
-                else:
-                    coverage = None
-                if coverage is None:
-                    coverage = (
-                        f"{int(count)} cycles · {_number(duration)} s"
-                        if pd.notna(count) and pd.notna(duration)
-                        else "Selected valid observations"
-                    )
-                extra.append(
-                    html.Tr(
-                        [
-                            html.Td(label),
-                            html.Td(_number(all_cycles[key])),
-                            html.Td(_number(retained[key])),
-                            html.Td(unit),
-                            html.Td(coverage),
-                        ]
-                    )
-                )
-        extra_table = html.Table(
-            [
-                html.Thead(
-                    html.Tr(
-                        [
-                            html.Th("Measure"),
-                            html.Th("All cycles"),
-                            html.Th("Retained"),
-                            html.Th("Unit"),
-                            html.Th("Retained support"),
-                        ]
-                    )
+                    (
+                        "PTPes_mean",
+                        "Mean PTPes per cycle",
+                        "cmH₂O·s",
+                        "PTPes_n",
+                        "PTPes_duration_s",
+                    ),
+                    (
+                        "PTPdi_per_min",
+                        "PTPdi / min",
+                        "cmH₂O·s/min",
+                        "PTPdi_n",
+                        "PTPdi_duration_s",
+                    ),
+                    (
+                        "PTPdi_mean",
+                        "Mean PTPdi per cycle",
+                        "cmH₂O·s",
+                        "PTPdi_n",
+                        "PTPdi_duration_s",
+                    ),
+                    ("dPes_mean", "Mean Pes swing", "cmH₂O", "dPes_n", None),
+                    ("dPes_median", "Median Pes swing", "cmH₂O", "dPes_n", None),
+                    (
+                        "WOB_per_min",
+                        "Work estimate / min",
+                        "J/min",
+                        "WOB_n",
+                        "WOB_duration_s",
+                    ),
+                    (
+                        "WOB_per_L",
+                        "Work estimate / litre",
+                        "J/L",
+                        "WOB_per_L_n",
+                        "WOB_volume_duration_s",
+                    ),
                 ),
-                html.Tbody(extra),
-            ]
-        )
+            ),
+            (
+                "Ventilation",
+                (
+                    (
+                        "BF",
+                        "Breathing frequency",
+                        "breaths/min",
+                        "n_timed",
+                        "duration_s",
+                    ),
+                    (
+                        "VE",
+                        "Inspired ventilation",
+                        "L/min",
+                        "n_volume",
+                        "volume_duration_s",
+                    ),
+                    (
+                        "VE_exp",
+                        "Expired ventilation",
+                        "L/min",
+                        "n_expired",
+                        "expired_duration_s",
+                    ),
+                ),
+            ),
+            (
+                "Expiratory effort",
+                (
+                    (
+                        "PTPga_exp_per_min",
+                        "Expiratory PTPga / min",
+                        "cmH₂O·s/min",
+                        "PTPga_exp_n",
+                        "PTPga_exp_duration_s",
+                    ),
+                ),
+            ),
+        ):
+            rows = []
+            for key, label, unit, count, duration in fields:
+                if key not in retained or pd.isna(all_cycles[key]):
+                    continue
+                coverage = f"{int(retained[count])} cycles"
+                if duration:
+                    coverage += f" · {_number(retained[duration], 1)} s"
+                rows.append(
+                    html.Tr(
+                        [
+                            html.Td([html.Span(label), html.Small(unit)]),
+                            html.Td(_number(retained[key]), className="retained-value"),
+                            *([html.Td(_number(all_cycles[key]))] if excluded else []),
+                            html.Td(coverage, className="muted"),
+                        ],
+                        className=(
+                            "summary-secondary"
+                            if key in ("PTPes_mean", "PTPdi_mean")
+                            else ""
+                        ),
+                    )
+                )
+            if rows:
+                report.append(
+                    html.Tr(
+                        html.Th(heading, colSpan=len(headers)),
+                        className="summary-group",
+                    )
+                )
+                report.extend(rows)
         return (
-            cards,
-            f'{int(all_cycles["n_cycles"]-retained["n_cycles"])} excluded · {pending} awaiting review. Pending cycles are retained.',
-            extra_table,
+            (
+                _table(headers, report, "summary-table")
+                if report
+                else html.P("No valid measurements in this block.", className="muted")
+            ),
+            f'{int(retained["n_cycles"])}/{int(all_cycles["n_cycles"])} retained · {excluded} excluded · {pending} pending',
         )
 
     @app.callback(

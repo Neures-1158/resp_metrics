@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Separate Dash cycle review from block summaries. Prioritize synchronized signals,
+  group cycle measurements and integration references, and follow the filtered cycle
+  list when using previous and next.
+- Show PTP per minute and mean PTP per cycle on the same valid breaths.
+
 ### Fixed
 
 - The review Autoscale button resets X zoom as well as channel amplitudes,

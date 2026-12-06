@@ -56,7 +56,7 @@ def overview_figure(data, block, number):
         )
     fig.update_layout(
         template="plotly_white",
-        height=145,
+        height=116,
         margin=dict(l=50, r=20, t=8, b=30),
         showlegend=False,
         clickmode="event",
@@ -107,24 +107,6 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
         )
         if ref and channel in ("Pes", "Pga", "Pdi"):
             base = ref[channel + "_baseline"]
-            fig.add_vrect(
-                x0=ref["baseline_start"],
-                x1=ref["baseline_end"],
-                fillcolor="#83938d",
-                opacity=0.13,
-                line_width=0,
-                row=row,
-                col=1,
-            )
-            if np.isfinite(base):
-                fig.add_hline(
-                    y=base,
-                    line_dash="dash",
-                    line_color="#7e9189",
-                    line_width=1,
-                    row=row,
-                    col=1,
-                )
             first, last = ref["inspi_index"], ref["expi_index"]
             if channel == "Pga" and reference_mode == "nadir":
                 first = ref["pga_nadir_index"]
@@ -140,6 +122,25 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
                         y[exp_start],
                         "rgba(204,139,70,0.18)",
                         row,
+                    )
+            else:
+                fig.add_vrect(
+                    x0=ref["baseline_start"],
+                    x1=ref["baseline_end"],
+                    fillcolor="#83938d",
+                    opacity=0.13,
+                    line_width=0,
+                    row=row,
+                    col=1,
+                )
+                if np.isfinite(base):
+                    fig.add_hline(
+                        y=base,
+                        line_dash="dash",
+                        line_color="#7e9189",
+                        line_width=1,
+                        row=row,
+                        col=1,
                     )
             if first is not None and np.isfinite(base):
                 _area(fig, t, y, first, last, base, "rgba(46,114,144,0.16)", row)
@@ -170,7 +171,7 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
                 )
     fig.update_layout(
         template="plotly_white",
-        height=max(280, 125 * len(channels)),
+        height=max(250, 108 * len(channels)),
         showlegend=False,
         margin=dict(l=75, r=20, t=24, b=38),
         font=dict(family="Arial", size=11, color="#52615c"),

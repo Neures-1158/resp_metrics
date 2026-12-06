@@ -142,8 +142,8 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
     assert client.get("/").status_code == 200
     assert client.get("/_dash-layout").status_code == 200
     assert client.get("/assets/review.css").status_code == 200
-    changed = invoke(app, "cycle.options", [("block", "value", 1)])
-    assert changed["cycle"]["value"] == 1
+    changed = invoke(app, "channels.options", [("block", "value", 1)])
+    assert changed["cycle"]["data"] == 1
     state = recording.load(path)
     buttons = [
         (k, "n_clicks", 1)
@@ -163,7 +163,7 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
             buttons,
             [
                 ("block", "value", 1),
-                ("cycle", "value", 7),
+                ("cycle", "data", 7),
                 ("reason", "value", reason),
                 ("review-state", "data", state),
             ],
@@ -189,7 +189,7 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
             ("cycle-filter", "value", "excluded"),
             ("cycle-order", "value", "VT"),
             ("review-state", "data", state),
-            ("cycle", "value", 7),
+            ("cycle", "data", 7),
         ],
     )
     assert table["cycle-count"]["children"] == "1 shown"
@@ -205,10 +205,10 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
     assert "reviewed_block1.csv" in exported["csv-download"]["data"]["filename"]
     figures = invoke(
         app,
-        "overview.figure",
+        "signals.figure",
         [
             ("block", "value", 1),
-            ("cycle", "value", 7),
+            ("cycle", "data", 7),
             ("channels", "value", ["Flow", "Pes", "Pga", "Pdi"]),
             ("pga-reference", "value", "nadir"),
             ("autoscale", "n_clicks", 0),
@@ -217,11 +217,24 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
         ],
     )
     assert figures["signals"]["figure"]["data"]
-    assert figures["measurements"]["children"]
+    measures = invoke(
+        app,
+        "measurements.children",
+        [
+            ("block", "value", 1),
+            ("cycle", "data", 7),
+            ("pga-reference", "value", "nadir"),
+        ],
+    )
+    assert measures["measurements"]["children"]
+    details = json.dumps(
+        measures["measurement-details"]["children"], ensure_ascii=False
+    )
+    assert "Pressure references" in details and "36.696–40.244" in details
     display = invoke(
         app,
         "reason.value",
-        [("block", "value", 1), ("cycle", "value", 7), ("review-state", "data", state)],
+        [("block", "value", 1), ("cycle", "data", 7), ("review-state", "data", state)],
     )
     assert display["reason"]["value"] == "swallow"
     state = decision("accept-cycle")["review-state"]["data"]
@@ -268,7 +281,7 @@ def test_navigation_callback(recording, tmp_path):
     ]
     state = [
         ("block", "value", 1),
-        ("cycle", "value", 1),
+        ("cycle", "data", 1),
         (
             pattern,
             "id",
@@ -278,24 +291,35 @@ def test_navigation_callback(recording, tmp_path):
             ],
         ),
     ]
-    assert (
-        invoke(app, "cycle.value@", inputs, state, "next.n_clicks")["cycle"]["value"]
-        == 2
+    state.extend(
+        [
+            ("cycle-filter", "value", "all"),
+            ("cycle-order", "value", "time"),
+            ("review-state", "data", {"decisions": {}}),
+        ]
     )
     assert (
-        invoke(app, "cycle.value@", inputs, state, "previous.n_clicks")["cycle"][
-            "value"
-        ]
+        invoke(app, "cycle.data@", inputs, state, "next.n_clicks")["cycle"]["data"] == 2
+    )
+    assert (
+        invoke(app, "cycle.data@", inputs, state, "previous.n_clicks")["cycle"]["data"]
         == 1
     )
     assert (
-        invoke(app, "cycle.value@", inputs, state, "overview.clickData")["cycle"][
-            "value"
-        ]
+        invoke(app, "cycle.data@", inputs, state, "overview.clickData")["cycle"]["data"]
         == 7
     )
     clicked = '{"index":7,"type":"choose-cycle"}.n_clicks'
-    assert invoke(app, "cycle.value@", inputs, state, clicked)["cycle"]["value"] == 7
+    assert invoke(app, "cycle.data@", inputs, state, clicked)["cycle"]["data"] == 7
+    state[3] = ("cycle-filter", "value", "excluded")
+    state[5] = (
+        "review-state",
+        "data",
+        {"decisions": {"1:1": {"status": "excluded"}, "1:7": {"status": "excluded"}}},
+    )
+    assert (
+        invoke(app, "cycle.data@", inputs, state, "next.n_clicks")["cycle"]["data"] == 7
+    )
 
 
 def test_autoscale_restores_full_time_window(recording):
@@ -321,17 +345,17 @@ def test_autoscale_callback_resets_both_axes_on_every_click(recording, tmp_path,
     app = create_app(recording, tmp_path / "review.json")
     inputs = [
         ("block", "value", 1),
-        ("cycle", "value", 7),
+        ("cycle", "data", 7),
         ("channels", "value", ["Flow", "Pes"]),
         ("pga-reference", "value", "baseline"),
         ("autoscale", "n_clicks", 0),
         ("trace-view", "value", view),
         ("review-state", "data", recording.load(tmp_path / "review.json")),
     ]
-    initial = invoke(app, "overview.figure", inputs)["signals"]["figure"]["layout"]
+    initial = invoke(app, "signals.figure", inputs)["signals"]["figure"]["layout"]
     for clicks in (1, 2):
         inputs[4] = ("autoscale", "n_clicks", clicks)
-        scaled = invoke(app, "overview.figure", inputs, changed="autoscale.n_clicks")[
+        scaled = invoke(app, "signals.figure", inputs, changed="autoscale.n_clicks")[
             "signals"
         ]["figure"]["layout"]
         for axis in ("xaxis", "xaxis2"):
@@ -355,10 +379,10 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
     state["decisions"]["1:7"] = {"status": "excluded", "reason": "test"}
     response = invoke(
         app,
-        "overview.figure",
+        "signals.figure",
         [
             ("block", "value", 1),
-            ("cycle", "value", 7),
+            ("cycle", "data", 7),
             ("channels", "value", ["Flow", "Pes"]),
             ("pga-reference", "value", "baseline"),
             ("autoscale", "n_clicks", 0),
@@ -373,7 +397,32 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
         "summary.children",
         [("review-state", "data", state), ("block", "value", 1)],
     )
-    assert "PTPes / min" in json.dumps(summary["effort-summary"]["children"])
+    groups = json.dumps(summary["summary"]["children"])
+    assert "Simplified PTPes / min" in groups and "Mean PTPes per cycle" in groups
+    assert "43 cycles" in groups
+    mode = invoke(
+        app,
+        "review-view.hidden",
+        [
+            ("workspace-view", "value", "review"),
+            ("trace-view", "value", "mean"),
+            ("channels", "value", ["Flow", "Pes", "Pga"]),
+        ],
+    )
+    assert not mode["review-view"]["hidden"]
+    assert mode["review-sidebar"]["hidden"] and mode["cycle-toolbar"]["hidden"]
+    assert mode["pga-settings"]["hidden"]
+    mode = invoke(
+        app,
+        "review-view.hidden",
+        [
+            ("workspace-view", "value", "summary"),
+            ("trace-view", "value", "cycle"),
+            ("channels", "value", ["Flow", "Pes", "Pga"]),
+        ],
+    )
+    assert mode["review-view"]["hidden"] and not mode["summary-view"]["hidden"]
+    assert not mode["pga-settings"]["hidden"]
     layout = app.server.test_client().get("/_dash-layout").json
 
     def ids(node):

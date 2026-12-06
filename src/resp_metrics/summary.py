@@ -78,16 +78,16 @@ def summarize_cycles(breaths, by=None):
             if column in timed:
                 valid = timed.loc[np.isfinite(timed[column])]
                 covered = valid["Ttot"].sum()
+                area = valid[column].sum()
                 row.update(
                     {
                         column + "_n": len(valid),
                         column + "_duration_s": covered,
-                        column
-                        + "_per_min": (
-                            60 * valid[column].sum() / covered if covered else np.nan
-                        ),
+                        column + "_per_min": 60 * area / covered if covered else np.nan,
                     }
                 )
+                if column in ("PTPes", "PTPdi"):
+                    row[column + "_mean"] = area / len(valid) if len(valid) else np.nan
         if "WOB" in volume:
             valid = volume.loc[np.isfinite(volume["WOB"]) & (volume["VT"] > 0)]
             litres = valid["VT"].sum()
