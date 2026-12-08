@@ -12,7 +12,7 @@ import numpy as np
 
 from .utils import convert_flow_unit
 
-INSTALL_HELP = "Install it separately (uv tool install adichtion==1.1.0)."
+INSTALL_HELP = "Install the desktop extra: uv pip install \"resp_metrics[desktop]\"."
 # Apps started from the macOS Finder do not inherit the shell PATH.
 _TOOL_DIRS = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
 # Tells a frozen desktop app to run adichtion instead of its own window.

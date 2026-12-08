@@ -64,29 +64,30 @@ The server binds to `127.0.0.1` with local assets.
 
 ## Open a native LabChart recording (experimental)
 
-Install [adichtion](https://pypi.org/project/adichtion/1.1.0/) separately
-(tested with version 1.1.0). Then launch the review with the native file
-and its channel names.
+Install the `desktop` extra (Python 3.11 or later). It adds the
+[Neures-1158 fork of adichtion](https://github.com/Neures-1158/adichtion),
+which also reads recordings with channels sampled at different rates or with
+disabled channel slots. Then launch the review with the native file and its
+channel names.
 
 ```bash
-uv tool install adichtion==1.1.0
+uv pip install -e ".[desktop]"
 resp-metrics-review recording.adicht --flow-col flow --pes-col Pes
 ```
 
-Use `--adichtion /path/to/adichtion` if the executable is outside your PATH.
-The app converts all records to a temporary TXT locally and removes it after
-loading. The saved review records the native file SHA-256, converter version
-and temporary export SHA-256. Use the same converter version when resuming.
+The selected channels are read in memory. With `--adichtion
+/path/to/adichtion`, an adichtion executable converts the records to a
+temporary TXT instead, removed after loading. The saved review records the
+native file SHA-256 and the converter version. Use the same version when
+resuming.
 
 Select stored, calibrated channels. The app checks the flow unit in each
 selected block, expects pressures in cmH₂O and an optional volume channel in
 litres. Omit `--flow-unit` to use the stored unit. The converter may align
 channels with differing sample rates by interpolation. For LabChart-calculated
 channels, unavailable calibration, or grouped respiratory markers, use a
-LabChart TXT export. Some recording layouts, including files with disabled
-channel slots, can also fail to decode in adichtion 1.1.0. Check agreement
-against a matching LabChart TXT before using native imports for quantitative
-research.
+LabChart TXT export. Check agreement against a matching LabChart TXT before
+using native imports for quantitative research.
 
 ## Review workflow
 

@@ -51,7 +51,7 @@ wheel into a clean environment and checks a public recording.
 
 Check [the migration guide](docs/migration.md) for the changes that can alter
 results between versions.
-Keep the package version and CITATION.cff version aligned for each release.
+Keep the version in pyproject.toml, CITATION.cff and the README citation aligned for each release.
 
 The `review` extra enables the optional Dash tests and their HTTP callback checks.
 
