@@ -1,8 +1,11 @@
-"""Convert native LabChart recordings using a separately installed tool."""
+"""Convert native LabChart recordings with the adichtion converter."""
 
+import os
 import re
 import shutil
 import subprocess
+import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -10,23 +13,45 @@ import numpy as np
 from .utils import convert_flow_unit
 
 INSTALL_HELP = "Install it separately (uv tool install adichtion==1.1.0)."
+# Apps started from the macOS Finder do not inherit the shell PATH.
+_TOOL_DIRS = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
+# Tells a frozen desktop app to run adichtion instead of its own window.
+RUN_ADICHTION = "RESP_METRICS_RUN_ADICHTION"
+
+
+def _converter(executable):
+    """Return the adichtion command prefix and environment."""
+    name = executable or "adichtion"
+    found = shutil.which(name) or (
+        None
+        if executable
+        else shutil.which(
+            name, path=os.pathsep.join(str(Path(d).expanduser()) for d in _TOOL_DIRS)
+        )
+    )
+    if found is not None:
+        # Resolve relative executable paths before passing them to subprocess.
+        return [str(Path(found).resolve())], None
+    if executable is None and find_spec("adichtion") is not None:
+        if getattr(sys, "frozen", False):
+            return [sys.executable], {**os.environ, RUN_ADICHTION: "1"}
+        return [sys.executable, "-m", "adichtion"], None
+    raise ValueError(f"adichtion executable not found. {INSTALL_HELP}")
+
+
 TXT_HELP = "Export the required channels and comments to TXT in LabChart."
 
 
 def export_adicht(source, target, executable):
     """Export all records and return the converter version for the review."""
-    command = shutil.which(executable or "adichtion")
-    if command is None:
-        raise ValueError(f"adichtion executable not found. {INSTALL_HELP}")
-    # Resolve relative executable paths before passing them to subprocess.
-    command = str(Path(command).resolve())
+    prefix, env = _converter(executable)
     try:
         version = subprocess.run(
-            [command, "--version"], check=True, capture_output=True, text=True
+            [*prefix, "--version"], check=True, capture_output=True, text=True, env=env
         ).stdout.strip()
         export = subprocess.run(
             [
-                command,
+                *prefix,
                 "export",
                 str(source),
                 "-o",
@@ -38,6 +63,7 @@ def export_adicht(source, target, executable):
             check=True,
             capture_output=True,
             text=True,
+            env=env,
         )
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or "").strip().splitlines()

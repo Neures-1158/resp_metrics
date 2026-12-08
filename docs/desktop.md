@@ -7,8 +7,10 @@ package.
 
 ## Use
 
-1. Open `resp_metrics.app` and choose a recording (`.txt`, or `.adicht` when
-   [adichtion](review.md#open-a-native-labchart-recording-experimental) is installed).
+1. Open `resp_metrics.app` and choose a recording (`.txt`, or `.adicht`).
+   The app includes the [adichtion](review.md#open-a-native-labchart-recording-experimental)
+   converter for `.adicht` files. Some recordings cannot be read by adichtion
+   1.1.0. Export those to TXT from LabChart.
 2. Choose an analysis configuration in the [batch JSON format](batch.md#configure-your-own-recordings),
    or cancel to use a channel named `Flow` with the default settings.
 3. Review the cycles as in the [Dash guide](review.md). **Save review** writes the
@@ -19,7 +21,8 @@ unit open. Use a JSON file for other channel names, pressures, ratings or
 marker labels.
 
 From a checkout, `resp-metrics-desktop` opens the same window after
-`uv pip install -e ".[desktop]"`.
+`uv pip install -e ".[desktop]"`, which also installs adichtion on Python 3.11
+or later.
 
 ## Build the app
 

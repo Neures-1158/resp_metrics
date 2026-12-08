@@ -14,5 +14,9 @@ pyinstaller --noconfirm --clean --windowed \
   --copy-metadata labchart_parser \
   --copy-metadata numpy \
   --copy-metadata pandas \
+  --collect-submodules adichtion \
+  --copy-metadata adichtion \
+  --exclude-module adichtion.ui \
+  --exclude-module PySide6 \
   packaging/macos/launcher.py
 echo "Built build/macos/dist/resp_metrics.app"

@@ -32,7 +32,7 @@ def chart(tmp_path, monkeypatch):
     temporary = []
 
     def run(command, **kwargs):
-        assert kwargs == dict(check=True, capture_output=True, text=True)
+        assert kwargs == dict(check=True, capture_output=True, text=True, env=None)
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, stdout="adichtion 1.1.0\n")
         assert command[1:4] == ["export", str(source), "-o"]
@@ -107,9 +107,30 @@ def test_native_import_detects_dropped_block(chart):
 
 def test_native_import_missing_converter(chart, monkeypatch):
     source, _, _ = chart
-    monkeypatch.setattr("resp_metrics._adicht.shutil.which", lambda name: None)
+    monkeypatch.setattr("resp_metrics._adicht.shutil.which", lambda *a, **k: None)
+    monkeypatch.setattr("resp_metrics._adicht.find_spec", lambda name: None)
     with pytest.raises(ValueError, match="adichtion executable not found"):
         ReviewData(source, **OPTIONS)
+
+
+def test_converter_falls_back_to_tool_dirs_and_module(monkeypatch, tmp_path):
+    from resp_metrics import _adicht
+
+    tool = tmp_path / "adichtion"
+    tool.write_text("#!/bin/sh\n")
+    tool.chmod(0o755)
+    monkeypatch.setattr(_adicht, "_TOOL_DIRS", (str(tmp_path),))
+    monkeypatch.setenv("PATH", "/nonexistent")
+    assert _adicht._converter(None) == ([str(tool.resolve())], None)
+    monkeypatch.setattr(_adicht, "_TOOL_DIRS", ())
+    monkeypatch.setattr(_adicht, "find_spec", lambda name: object())
+    assert _adicht._converter(None)[0][1:] == ["-m", "adichtion"]
+    monkeypatch.setattr(_adicht.sys, "frozen", True, raising=False)
+    prefix, env = _adicht._converter(None)
+    assert prefix == [_adicht.sys.executable]
+    assert env[_adicht.RUN_ADICHTION] == "1"
+    with pytest.raises(ValueError, match="not found"):
+        _adicht._converter("/missing/adichtion")
 
 
 def test_native_import_failed_conversion(chart, monkeypatch):
