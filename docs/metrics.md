@@ -203,3 +203,35 @@ maximum. `MAP` is mean airway pressure over the complete cycle.
 - `dP` is `Pplat − PEEP` (cmH₂O). It is `NaN` when either input is unavailable.
 - `Ppeak_minus_PEEP` (cmH₂O) includes resistive pressure and is reported separately.
   `plateau_missing` flags cycles with valid peak pressure and PEEP but no plateau.
+
+## MIP and twitch pressures
+
+Blocks without breathing cycles can hold maximal inspiratory manoeuvres and
+phrenic stimulations. `compute_maneuvers` measures them from a `.txt` or
+`.adicht` recording:
+
+```python
+from resp_metrics import compute_maneuvers
+
+out = compute_maneuvers(
+    "recording.adicht",
+    pressure_col="Pmo", pes_col="Pes", pga_col="Pga", stim_col="Stim",
+)
+out["mip"], out["twitch"]
+```
+
+- **Block selection.** A block whose comment contains `mip` (`mip_label`) is a
+  MIP block. Every rising edge of the stimulation channel above 1 V
+  (`stim_threshold`) is a twitch. Edges less than 100 ms apart count once.
+  Blocks with a `suppr` or `supp` comment (`exclude_labels`) are skipped.
+- **Direction.** An inspiratory effort lowers Pmo and Pes and raises Pga and
+  Pdi. Each extreme is taken in that direction. Pdi is Pga − Pes unless
+  `pdi_col` is given.
+- **MIP.** `<P>_peak` is the extreme sample. `<P>_1s` is the best mean over
+  1 s (`mip_window_s`), with `<P>_1s_start` its start in the block, in s.
+- **Twitch.** `<P>_base` is the mean over the 50 ms before the pulse.
+  `d<P>_tw` is the swing from that baseline to the extreme between 5 and
+  300 ms after the pulse, positive for an inspiratory swing. `t_stim` is the
+  pulse time in the block.
+
+Pressures must be in cmH₂O.

@@ -1,0 +1,78 @@
+import numpy as np
+import pandas as pd
+import pytest
+from labchart_parser import LabChartFile
+
+from resp_metrics.maneuvers import maneuvers_from_labchart, stim_onsets
+
+FS = 1000
+
+
+def _recording(blocks):
+    frames = []
+    for number, (comment, pes, pga, stim) in enumerate(blocks, start=1):
+        n = len(pes)
+        t = np.arange(n) / FS
+        comments = [None] * n
+        comments[n // 2] = comment
+        frames.append(
+            pd.DataFrame(
+                dict(
+                    Time=t,
+                    Pes=pes,
+                    Pga=pga,
+                    Stim=stim,
+                    Comment=comments,
+                    block=number,
+                    time_abs=t,
+                    time_block=t,
+                )
+            )
+        )
+    return LabChartFile(pd.concat(frames, ignore_index=True), {"blocks": []})
+
+
+def test_mip_takes_the_best_one_second_mean_and_twitch_the_swing():
+    n = 4000
+    pes = np.zeros(n)
+    pes[1000:2500] = -60.0
+    pes[1500] = -90.0  # a spike: the peak, not the 1 s mean
+    pga = -0.5 * pes
+    twitch_pes = np.full(n, -2.0)
+    twitch_pga = np.full(n, 5.0)
+    stim = np.zeros(n)
+    stim[1000:1002] = 5.0
+    twitch_pes[1020:1080] = -12.0
+    twitch_pga[1020:1080] = 9.0
+    lc = _recording(
+        [
+            ("t_mip_1", pes, pga, np.zeros(n)),
+            ("r_stim_100", twitch_pes, twitch_pga, stim),
+            ("suppr", twitch_pes, twitch_pga, stim),
+        ]
+    )
+    out = maneuvers_from_labchart(lc, pes_col="Pes", pga_col="Pga", stim_col="Stim")
+    mip = out["mip"].iloc[0]
+    assert mip["Pes_peak"] == -90.0
+    assert mip["Pes_1s"] == pytest.approx(-60.03, abs=0.01)
+    assert mip["Pdi_1s"] == pytest.approx(90.0, abs=0.1)
+    twitch = out["twitch"]
+    assert list(twitch["block"]) == [2]
+    row = twitch.iloc[0]
+    assert row["t_stim"] == 1.0
+    assert row["dPes_tw"] == pytest.approx(10.0)
+    assert row["dPga_tw"] == pytest.approx(4.0)
+    assert row["dPdi_tw"] == pytest.approx(14.0)
+
+
+def test_stim_onsets_merge_edges_within_the_refractory_period():
+    stim = np.zeros(1000)
+    stim[[100, 103, 500]] = 5.0
+    assert list(stim_onsets(stim, FS)) == [100, 500]
+
+
+def test_a_pressure_channel_is_required():
+    with pytest.raises(ValueError, match="pressure"):
+        maneuvers_from_labchart(
+            _recording([("mip", np.zeros(10), np.zeros(10), np.zeros(10))])
+        )

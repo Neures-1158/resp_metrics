@@ -12,12 +12,7 @@ from pathlib import Path
 import pandas as pd
 from labchart_parser.exceptions import FileParsingError, NoDataError
 
-from ._adicht import (
-    TXT_HELP,
-    export_adicht,
-    read_adichtion_export,
-    validate_adicht,
-)
+from ._adicht import TXT_HELP, export_adicht, read_adichtion_export, validate_adicht
 from .api import compute_from_labchart, load_labchart, remember_labchart
 from .columns import rating_channels
 from .effort import effort_from_cycles

@@ -13,6 +13,7 @@ Key functions:
 - mechanical_from_cycles: Mechanical-ventilation per-cycle variables (ventilatory + mechanical).
 - effort_from_cycles: Respiratory effort indices from Pes/Pga/Pdi.
 - compute_from_labchart: High-level one-call API.
+- compute_maneuvers: MIP and twitch pressures in blocks without cycles.
 """
 
 from importlib.metadata import PackageNotFoundError, version
@@ -20,6 +21,7 @@ from importlib.metadata import PackageNotFoundError, version
 from .api import compute_from_labchart
 from .cycles import cycles_from_comments
 from .effort import effort_from_cycles
+from .maneuvers import compute_maneuvers, maneuvers_from_labchart
 from .mechanical_vent import mechanical_from_cycles
 from .protocol import assign_conditions
 from .summary import summarize_cycles
@@ -32,6 +34,8 @@ except PackageNotFoundError:
     __version__ = "0.0.0+unknown"
 
 __all__ = [
+    "compute_maneuvers",
+    "maneuvers_from_labchart",
     "summarize_cycles",
     "assign_conditions",
     "average_cycles",

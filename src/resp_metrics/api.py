@@ -26,11 +26,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from labchart_parser import LabChartFile
 
-from ._diagnostics import (
-    check_channel_units,
-    check_flow_sign,
-    check_pressure_amplitude,
-)
+from ._diagnostics import check_channel_units, check_flow_sign, check_pressure_amplitude
 from ._labchart import decimal_compatible_path, header_units
 from .cycles import _cycles_with_quality
 from .utils import convert_flow_unit, nearest_idx
