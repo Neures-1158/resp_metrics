@@ -19,4 +19,9 @@ pyinstaller --noconfirm --clean --windowed \
   --exclude-module adichtion.ui \
   --exclude-module PySide6 \
   packaging/macos/launcher.py
-echo "Built build/macos/dist/resp_metrics.app"
+app=build/macos/dist/resp_metrics.app
+# PyInstaller writes 0.0.0; stamp the package version and renew the ad hoc signature.
+version=$(python -c "from importlib.metadata import version; print(version('resp_metrics'))")
+plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+codesign --force --deep --sign - "$app"
+echo "Built $app (version $version)"
