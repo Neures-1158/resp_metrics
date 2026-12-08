@@ -69,14 +69,15 @@ def _mip_row(signals, fs, window_s):
     return row
 
 
-def _twitch_row(signals, fs, onset, baseline_s, delay_s, window_s):
+def _twitch_row(signals, fs, onset, baseline_s, gap_s, delay_s, window_s):
     row = {}
-    b0 = max(0, onset - int(round(baseline_s * fs)))
+    end = onset - int(round(gap_s * fs))
+    b0 = max(0, end - int(round(baseline_s * fs)))
     w0 = onset + int(round(delay_s * fs))
     w1 = onset + int(round(window_s * fs))
     for name, x in signals.items():
         sign = _DIRECTION[name]
-        base = float(np.nanmean(x[b0:onset])) if onset > b0 else np.nan
+        base = float(np.nanmean(x[b0:end])) if end > b0 else np.nan
         segment = x[w0:w1]
         if not len(segment) or np.isnan(base):
             peak = amplitude = np.nan
@@ -102,6 +103,7 @@ def maneuvers_from_labchart(
     stim_threshold=1.0,
     mip_window_s=1.0,
     twitch_baseline_s=0.05,
+    twitch_gap_s=0.001,
     twitch_delay_s=0.005,
     twitch_window_s=0.3,
 ):
@@ -110,7 +112,8 @@ def maneuvers_from_labchart(
     MIP rows give, per pressure, the peak and the best mean over
     ``mip_window_s`` (``*_1s``) with its start time in the block. Twitch rows
     give, per stimulation, the baseline mean over the ``twitch_baseline_s``
-    before the pulse and the amplitude from it to the peak found between
+    ending ``twitch_gap_s`` before the pulse (the stimulation artefact can
+    start a fraction of a millisecond before the detected edge) and the amplitude from it to the peak found between
     ``twitch_delay_s`` and ``twitch_window_s`` after the pulse (positive for
     an inspiratory swing).
     """
@@ -158,6 +161,7 @@ def maneuvers_from_labchart(
                             fs,
                             onset,
                             twitch_baseline_s,
+                            twitch_gap_s,
                             twitch_delay_s,
                             twitch_window_s,
                         ),

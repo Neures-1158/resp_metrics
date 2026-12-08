@@ -100,3 +100,18 @@ def test_page_and_options(tmp_path):
     assert validate_options(
         {"flow_col": "Flow", "stim_col": "Stim", "mip_label": "mip"}
     )
+
+
+def test_stimulation_artefact_stays_out_of_baseline_and_peak():
+    n = 3000
+    stim = np.zeros(n)
+    stim[1000] = 5.0
+    pga = np.full(n, 5.0)
+    pga[999:1004] = -20.0  # artefact from -0.1 to +0.4 ms at 10 kHz, here 1 kHz
+    pga[1020:1080] = 9.0
+    pes = np.full(n, -2.0)
+    lc = _recording([("r_stim", pes, pga, stim)])
+    row = maneuvers_from_labchart(lc, pes_col="Pes", pga_col="Pga", stim_col="Stim")[
+        "twitch"
+    ].iloc[0]
+    assert row["Pga_base"] == 5.0 and row["dPga_tw"] == pytest.approx(4.0)
