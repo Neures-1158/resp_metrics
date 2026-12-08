@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `compute_maneuvers` to measure MIP (peak and best 1 s mean) and
   twitch pressure swings, with twitches located on the stimulation channel.
   The desktop app shows them with their traces and saves them as CSV.
+- Export the mean cycle of the retained breaths as CSV from the review, and
+  name each block in the block menu by its first comment.
 - Read a channel's unit from the `Range` header line when `UnitName` is empty
   or `*` and the range is in a physical unit, for unit checks, the flow unit
   and the desktop channel menus. Ranges in volts are ignored. The diagnostics

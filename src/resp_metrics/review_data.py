@@ -51,6 +51,17 @@ def _selected_channels(options):
     return selected + list((options.get("rating_cols") or {}).values())
 
 
+def block_labels(lc, markers):
+    """First comment of each block that is not a cycle marker, e.g. ``e_40_1``."""
+    skip = {str(m).strip().casefold() for m in markers}
+    labels = {}
+    for block, text in zip(lc.comments["block"], lc.comments["Comment"], strict=True):
+        text = str(text).strip()
+        if text and text.casefold() not in skip:
+            labels.setdefault(int(block), text)
+    return labels
+
+
 class ReviewData:
     """Load immutable signals and analysis once, keeping decisions per browser."""
 
@@ -103,6 +114,13 @@ class ReviewData:
                 self.result[key] = {self.blocks[0]: self.result[key]}
         self.parameters = self.result["analysis"]["parameters"]
         self.ratings = list(rating_channels(self.parameters))
+        self.block_labels = block_labels(
+            self.lc,
+            (
+                self.parameters.get("insp_label", "INSPI"),
+                self.parameters.get("expi_label", "EXPI"),
+            ),
+        )
         self.frames, self.details, self.channels = {}, {}, {}
         self.cycles = {}
         for block in self.blocks:

@@ -263,6 +263,8 @@ def main():
     import webview
     from webview.menu import Menu, MenuAction
 
+    webview.settings["ALLOW_DOWNLOADS"] = True
+
     api = Api()
     window = webview.create_window(
         "resp_metrics",

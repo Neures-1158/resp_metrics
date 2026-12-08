@@ -21,6 +21,7 @@ from .review_plot import (
     autoscale_figure,
     cycle_figure,
     mean_cycle_figure,
+    mean_cycle_table,
     overview_figure,
 )
 
@@ -298,7 +299,17 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
                                 html.Label("Block", htmlFor="block"),
                                 select(
                                     "block",
-                                    [(n, str(n)) for n in data.blocks],
+                                    [
+                                        (
+                                            n,
+                                            (
+                                                f"{n} · {data.block_labels[n]}"
+                                                if n in data.block_labels
+                                                else str(n)
+                                            ),
+                                        )
+                                        for n in data.blocks
+                                    ],
                                     first_block,
                                 ),
                             ],
@@ -519,6 +530,8 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
                     [
                         html.H2("Cycle review"),
                         html.Button("Export retained breaths (CSV)", id="export-csv"),
+                        html.Button("Export mean cycle (CSV)", id="export-mean"),
+                        html.Span(id="mean-message", className="note"),
                     ],
                     className="section-heading",
                 ),
@@ -607,6 +620,7 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
                 dcc.Store(id="review-state", data=data.load(review_file)),
                 dcc.Store(id="cycle"),
                 dcc.Download(id="csv-download"),
+                dcc.Download(id="mean-download"),
                 header,
                 html.Main([review_view, summary_view], className="review-columns"),
                 html.Div(id="save-status", role="status", className="save-status"),
@@ -1202,6 +1216,32 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
             data.selected(block, state["decisions"]).to_csv,
             f"{data.source.stem}_reviewed_block{block}.csv",
             index=False,
+        )
+
+    @app.callback(
+        Output("mean-download", "data"),
+        Output("mean-message", "children"),
+        Input("export-mean", "n_clicks"),
+        State("block", "value"),
+        State("channels", "value"),
+        State("review-state", "data"),
+        prevent_initial_call=True,
+    )
+    def export_mean(_click, block, channels, state):
+        table = mean_cycle_table(data, block, channels or [], state["decisions"])
+        if table is None:
+            return no_update, "No retained cycles or selected channels."
+        pressure = data.parameters.get("pressure_col")
+        if pressure:
+            table = table.replace({"channel": {"Airway": pressure}})
+        table.insert(0, "block", block)
+        return (
+            dcc.send_data_frame(
+                table.to_csv,
+                f"{data.source.stem}_mean_cycle_block{block}.csv",
+                index=False,
+            ),
+            "",
         )
 
     return app

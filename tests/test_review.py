@@ -853,3 +853,30 @@ def test_terminal_review_modes(
             return None
 
         assert find_filter(layout) == expected_filter
+
+
+def test_mean_cycle_export_uses_retained_cycles(recording):
+    from resp_metrics.review_plot import mean_cycle_table
+
+    data = recording
+    block = data.blocks[0]
+    table = mean_cycle_table(data, block, ["Flow", "Airway"], {})
+    assert set(table["channel"]) == {"Flow", "Airway"}
+    assert set(table["phase"]) == {"inspiration", "expiration"}
+    assert {"mean", "std", "phase_fraction"} <= set(table.columns)
+    assert mean_cycle_table(data, block, [], {}) is None
+    app = create_app(data, Path("unused.review.json"))
+    assert "export-mean" in str(app.layout())
+
+
+def test_block_menu_names_blocks_by_their_first_comment():
+    import pandas as pd
+
+    from resp_metrics.review_data import block_labels
+
+    class Fake:
+        comments = pd.DataFrame(
+            {"block": [1, 1, 2, 2], "Comment": ["INSPI", "vs", "e_40_1", "EXPI"]}
+        )
+
+    assert block_labels(Fake, ("INSPI", "EXPI")) == {1: "vs", 2: "e_40_1"}

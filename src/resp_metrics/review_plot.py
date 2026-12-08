@@ -347,20 +347,31 @@ def autoscale_figure(figure, revision=0):
     return figure
 
 
-def mean_cycle_figure(data, block, channels, decisions):
-    """Mean and sample SD of retained cycles, normalized by respiratory phase."""
+def mean_cycle_table(data, block, channels, decisions):
+    """Mean and SD of the retained cycles per channel, phase and position.
+
+    Returns None when no cycle is retained or no channel is selected.
+    """
     channels = [ch for ch in data.channels[block] if ch in channels]
     retained = data.selected(block, decisions)
     cycles = data.result["cycles"][block]
     cycles = cycles.loc[cycles["n_cycle"].isin(retained["n_cycle"])]
     if cycles.empty or not channels:
+        return None
+    return average_cycles(data.frames[block], cycles, channels)["template"]
+
+
+def mean_cycle_figure(data, block, channels, decisions):
+    """Mean and sample SD of retained cycles, normalized by respiratory phase."""
+    channels = [ch for ch in data.channels[block] if ch in channels]
+    template = mean_cycle_table(data, block, channels, decisions)
+    if template is None:
         figure = go.Figure()
         figure.add_annotation(
             text="No retained cycles or selected channels", showarrow=False
         )
         figure.update_layout(template="plotly_white", height=300)
         return figure
-    template = average_cycles(data.frames[block], cycles, channels)["template"]
     figure = make_subplots(
         rows=len(channels), cols=1, shared_xaxes=True, vertical_spacing=0.012
     )
