@@ -28,6 +28,7 @@ from labchart_parser import LabChartFile
 
 from ._diagnostics import check_channel_units, check_flow_sign, check_pressure_amplitude
 from ._labchart import block_labels, decimal_compatible_path, header_units
+from .autocycles import with_detected_cycles
 from .cycles import _cycles_with_quality
 from .utils import convert_flow_unit, lowpass_zero_phase, nearest_idx
 from .ventilatory import ventilatory_from_cycles
@@ -119,6 +120,7 @@ def _process_single_block(
     expi_label: str,
     block_name: str,
     flow_lowpass_hz: float | None = None,
+    comments=None,
 ) -> dict[str, object]:
     """Process a single block and return results.
 
@@ -174,7 +176,7 @@ def _process_single_block(
 
     # Cycles from comments (strictly)
     cycles, quality, quality_summary = _cycles_with_quality(
-        lc.comments,
+        lc.comments if comments is None else comments,
         block=block,
         insp_label=insp_label,
         expi_label=expi_label,
@@ -456,6 +458,7 @@ def compute_from_labchart(
     output_dir: str | Path | None = None,
     output_prefix: str | None = None,
     block_names: dict[int, str] | None = None,
+    cycle_source: str = "comments",
 ) -> dict[str, object]:
     """One-call pipeline with explicit channels and comment-based cycles.
 
@@ -530,6 +533,13 @@ def compute_from_labchart(
         Optional mapping from block number to block name. By default a block
         is named by its first comment that is not a cycle marker (for example
         ``vs`` or ``e_40_1``), or "Block {block}" when it has none.
+    cycle_source : {"comments", "flow", "pes"}, default "comments"
+        Where the INSPI and EXPI markers come from. "flow" places them at
+        flow zero crossings (suited to unloaded breathing); "pes" at the
+        start of the fall and of the rise of the oesophageal pressure, i.e.
+        the start of the inspiratory effort (suited to loaded breathing).
+        Detected markers replace the cycle comments of the analysed blocks
+        and should be checked in the review window.
 
     Returns
     -------
@@ -651,6 +661,23 @@ def compute_from_labchart(
             source="header" if flow_unit is None else "explicit",
         )
 
+    inspiratory_positive = (
+        mechanically_ventilated
+        if inspiratory_flow_positive is None
+        else inspiratory_flow_positive
+    )
+    comments = with_detected_cycles(
+        lc,
+        lc.comments,
+        selected,
+        cycle_source,
+        flow_col=flow_col,
+        pes_col=pes_col,
+        inspiratory_flow_positive=inspiratory_positive,
+        insp_label=insp_label,
+        expi_label=expi_label,
+        flow_lowpass_hz=flow_lowpass_hz,
+    )
     results = {}
     for number in selected:
         results[number] = _process_single_block(
@@ -680,12 +707,8 @@ def compute_from_labchart(
                 number, labels.get(number, f"Block {number}")
             ),
             flow_lowpass_hz=flow_lowpass_hz,
+            comments=comments,
         )
-    inspiratory_positive = (
-        mechanically_ventilated
-        if inspiratory_flow_positive is None
-        else inspiratory_flow_positive
-    )
     sign_checks = []
     for number in selected:
         check = check_flow_sign(
@@ -750,6 +773,8 @@ def compute_from_labchart(
         parameters["rating_cols"] = dict(rating_cols)
     if inspiratory_flow_positive is not None:
         parameters["inspiratory_flow_positive"] = inspiratory_flow_positive
+    if cycle_source != "comments":
+        parameters["cycle_source"] = cycle_source
     if flow_lowpass_hz:
         parameters["flow_lowpass_hz"] = float(flow_lowpass_hz)
     result["analysis"] = dict(

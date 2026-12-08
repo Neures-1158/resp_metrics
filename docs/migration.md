@@ -3,7 +3,13 @@
 Each section lists the changes that can alter results or break existing code
 when upgrading. See the [changelog](../CHANGELOG.md) for the full list.
 
-## Unreleased changes after 0.2.0
+## From 0.2.0 to 0.3.0
+
+### Block names
+
+Without `block_names`, `block_name` is now the first comment of the block that
+is not a cycle marker, such as `vs` or `e_40_1`, instead of `Block <n>`. Code
+that selects rows by `Block <n>` should use the `block` column.
 
 ### Pressure references at INSPI
 

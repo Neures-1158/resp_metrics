@@ -56,7 +56,7 @@ The tables below are generated from `resp_metrics.columns`. Run
 
 | Column | Unit | Definition | Window |
 | --- | --- | --- | --- |
-| `block_name` |  | Block name, `Block <n>` unless block_names is given |  |
+| `block_name` |  | Block name from block_names, else the first comment that is not a cycle marker, else `Block <n>` |  |
 | `block` |  | LabChart block number |  |
 | `n_cycle` |  | Cycle number within the block, from 1 |  |
 | `t_inspi` | s | Time of the INSPI marker from the block start |  |

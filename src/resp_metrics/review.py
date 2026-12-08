@@ -1394,7 +1394,7 @@ def main():
                 f"{key}={value}"
                 for key, value in parameters.items()
                 if key.endswith(("_col", "_cols", "_label", "_unit", "_positive"))
-                or key == "mechanically_ventilated"
+                or key in ("mechanically_ventilated", "cycle_source", "flow_lowpass_hz")
                 if value is not None
             )
         )

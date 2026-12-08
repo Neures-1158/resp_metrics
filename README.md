@@ -13,6 +13,8 @@ ventilation, respiratory effort, and, for suitable recordings, ventilator mechan
 
 Breath timing comes from the inspiration and expiration markers you place after
 reviewing the traces. Every result can be traced back to the marked cycle.
+[Automatic markers](docs/metrics.md#automatic-cycle-markers) from flow or Pes are
+optional (`cycle_source`) and should be checked in the review.
 
 [Quick start](#quick-start) · [Command line](#command-line) · [Example notebook](examples/example_notebook.ipynb) · [Metric definitions](docs/metrics.md) · [Contribute](#contribute)
 

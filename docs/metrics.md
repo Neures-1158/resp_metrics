@@ -20,6 +20,35 @@ The `cycles` table contains the original marker times (`t_inspi`, `t_expi`,
 calculations use the nearest signal samples. Flow is converted to L/s.
 Channel names are case-sensitive. Use L for volume and cmH₂O for pressure.
 
+## Automatic cycle markers
+
+By default cycles come from the INSPI and EXPI comments. With
+`cycle_source="flow"` they are placed at flow zero crossings, short or
+small phases being merged with their neighbours. With `cycle_source="pes"`
+INSPI marks the start of the fall of Pes (the start of the inspiratory
+effort) and EXPI the start of its rise: Pes low-passed at 5 Hz, onset where
+the slope first exceeds 20 % of its steepest value, breaths found by
+hysteresis between running percentiles over 15 s.
+
+Agreement with manual markers, within 250 ms, in one set of 30 files with
+and without respiratory loading. It describes these files only; check yours.
+
+| Blocks | Source | Marker | Manual markers | Found | Detections that match |
+| --- | --- | --- | --- | --- | --- |
+| Unloaded | flow | INSPI | 747 | 99 % | 99 % |
+| Unloaded | flow | EXPI | 717 | 96 % | 96 % |
+| Loaded | Pes | INSPI | 7758 | 80 % | 83 % |
+| Loaded | Pes | EXPI | 7490 | 73 % | 76 % |
+
+The annotators marked INSPI at the start of the effort on Pes in most loaded
+recordings, but some appear annotated on flow. Under load, flow markers
+matched only 27 % of manual INSPI.
+
+`cycle_source` applies to every selected block. Select with `block` the ones
+that contain breathing, because manoeuvre, stimulation or noise-only blocks
+also receive markers. Check the markers in the review window before export.
+Other comments, such as block names, are kept.
+
 ## Flow filtering
 
 Signals are analysed at their recorded rate without filtering. Set

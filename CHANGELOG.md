@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Changed
 
+- Add `cycle_source` to place INSPI and EXPI automatically, from flow zero
+  crossings (`"flow"`, for unloaded breathing) or from the onset of the
+  fall and rise of Pes (`"pes"`, the start of the inspiratory effort, for
+  loaded breathing). Detected markers replace the cycle comments and are
+  checked in the review. Also available in the app setup and in the JSON
+  options of the command-line tools.
 - Add `compute_maneuvers` to measure MIP (peak and best 1 s mean) and
   twitch pressure swings, with twitches located on the stimulation channel.
   The desktop app shows them with their traces and saves them as CSV.
