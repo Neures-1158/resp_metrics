@@ -20,6 +20,7 @@ from ._adicht import (
     read_adichtion_export,
     validate_adicht,
 )
+from ._labchart import block_labels
 from .api import compute_from_labchart, load_labchart, remember_labchart
 from .columns import rating_channels
 from .effort import effort_from_cycles
@@ -56,17 +57,6 @@ def _selected_channels(options):
     )
     selected = [options[key] for key in keys if options.get(key)]
     return selected + list((options.get("rating_cols") or {}).values())
-
-
-def block_labels(lc, markers):
-    """First comment of each block that is not a cycle marker, e.g. ``e_40_1``."""
-    skip = {str(m).strip().casefold() for m in markers}
-    labels = {}
-    for block, text in zip(lc.comments["block"], lc.comments["Comment"], strict=True):
-        text = str(text).strip()
-        if text and text.casefold() not in skip:
-            labels.setdefault(int(block), text)
-    return labels
 
 
 class ReviewData:

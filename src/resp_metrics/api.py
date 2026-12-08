@@ -27,7 +27,7 @@ import numpy as np
 from labchart_parser import LabChartFile
 
 from ._diagnostics import check_channel_units, check_flow_sign, check_pressure_amplitude
-from ._labchart import decimal_compatible_path, header_units
+from ._labchart import block_labels, decimal_compatible_path, header_units
 from .cycles import _cycles_with_quality
 from .utils import convert_flow_unit, nearest_idx
 from .ventilatory import ventilatory_from_cycles
@@ -506,8 +506,9 @@ def compute_from_labchart(
     output_prefix : str or None, default None
         Prefix for output filenames. Defaults to the input file stem.
     block_names : dict or None, default None
-        Optional mapping from block number to block name. If not provided, a
-        default name "Block {block}" is used.
+        Optional mapping from block number to block name. By default a block
+        is named by its first comment that is not a cycle marker (for example
+        ``vs`` or ``e_40_1``), or "Block {block}" when it has none.
 
     Returns
     -------
@@ -538,6 +539,7 @@ def compute_from_labchart(
         QC tables follow the same single/multi-block structure as metric tables.
     """
     lc = load_labchart(path)
+    labels = block_labels(lc, (insp_label, expi_label))
 
     if output_dir is not None and output_prefix is None:
         output_prefix = Path(path).stem
@@ -653,7 +655,9 @@ def compute_from_labchart(
             ),
             insp_label=insp_label,
             expi_label=expi_label,
-            block_name=(block_names or {}).get(number, f"Block {number}"),
+            block_name=(block_names or {}).get(
+                number, labels.get(number, f"Block {number}")
+            ),
         )
     inspiratory_positive = (
         mechanically_ventilated

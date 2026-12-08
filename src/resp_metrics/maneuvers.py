@@ -135,10 +135,14 @@ def maneuvers_from_labchart(
         time = frame["time_block"].to_numpy(float)
         fs = 1.0 / float(np.median(np.diff(time)))
         signals = _pressures(frame, pressure_col, pes_col, pga_col, pdi_col)
-        label = comments[0] if comments else ""
+        label = comments[0] if comments else f"Block {number}"
         if any(mip_label.casefold() in c for c in lowered):
             mip_rows.append(
-                dict(block=number, label=label, **_mip_row(signals, fs, mip_window_s))
+                dict(
+                    block=number,
+                    block_name=label,
+                    **_mip_row(signals, fs, mip_window_s),
+                )
             )
         if stim_col:
             onsets = stim_onsets(frame[stim_col].to_numpy(float), fs, stim_threshold)
@@ -146,7 +150,7 @@ def maneuvers_from_labchart(
                 twitch_rows.append(
                     dict(
                         block=number,
-                        label=label,
+                        block_name=label,
                         n_stim=n,
                         t_stim=float(time[onset]),
                         **_twitch_row(

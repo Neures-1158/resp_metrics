@@ -49,7 +49,7 @@ def _figure(title, height=260):
 def _mip_figure(frame, signals, row):
     time = frame["time_block"].to_numpy(float)
     step = max(1, len(time) // _MAX_POINTS)
-    fig = _figure(f"Block {row['block']} · {row['label']}")
+    fig = _figure(f"Block {row['block']} · {row['block_name']}")
     for name, x in signals.items():
         fig.add_scatter(
             x=time[::step], y=x[::step], name=name, line=dict(color=_COLOURS[name])
@@ -69,7 +69,7 @@ def _twitch_figure(frame, signals, row, fs):
     a = max(0, onset + int(_TWITCH_WINDOW[0] * fs))
     b = min(len(time), onset + int(_TWITCH_WINDOW[1] * fs))
     fig = _figure(
-        f"Block {row['block']} · {row['label']} · stimulation {row['n_stim']}"
+        f"Block {row['block']} · {row['block_name']} · stimulation {row['n_stim']}"
     )
     for name, x in signals.items():
         t = (time[a:b] - row["t_stim"]) * 1000
@@ -115,8 +115,12 @@ def maneuver_page(lc, result, options, title):
         for i, fig in enumerate(figures)
     )
     names = [n for n in ("Pmo", "Pes", "Pga", "Pdi")]
-    mip_cols = ["block", "label"] + [f"{n}_{k}" for n in names for k in ("1s", "peak")]
-    twitch_cols = ["block", "label", "n_stim", "t_stim"] + [f"d{n}_tw" for n in names]
+    mip_cols = ["block", "block_name"] + [
+        f"{n}_{k}" for n in names for k in ("1s", "peak")
+    ]
+    twitch_cols = ["block", "block_name", "n_stim", "t_stim"] + [
+        col for n in names for col in (f"{n}_base", f"d{n}_tw")
+    ]
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>{html.escape(title)}</title>
 <style>

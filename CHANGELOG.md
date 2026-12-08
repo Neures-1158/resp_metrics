@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read `.adicht` files in memory when the adichtion library is installed,
   without writing and parsing a text export (5 s instead of 26 s for a
   1 GB export). The analysis records `reader: in-memory`.
+- Name each block in the outputs by its first comment that is not a cycle
+  marker (`vs`, `e_40_1`…) unless `block_names` is given. MIP and twitch
+  tables use the same `block_name` column and show the pre-stimulation
+  baselines.
 - Show the whole block of the selected channels when no cycle is selected,
   for blocks without breaths such as MIP or stimulations.
 - Read a channel's unit from the `Range` header line when `UnitName` is empty

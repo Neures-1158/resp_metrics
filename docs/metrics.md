@@ -229,7 +229,8 @@ out["mip"], out["twitch"]
   `pdi_col` is given.
 - **MIP.** `<P>_peak` is the extreme sample. `<P>_1s` is the best mean over
   1 s (`mip_window_s`), with `<P>_1s_start` its start in the block, in s.
-- **Twitch.** `<P>_base` is the mean over the 50 ms before the pulse.
+- **Twitch.** `<P>_base` is the mean over the 50 ms before the pulse, for
+  example `Pes_base`, the oesophageal pressure just before the stimulation.
   `d<P>_tw` is the swing from that baseline to the extreme between 5 and
   300 ms after the pulse, positive for an inspiratory swing. `t_stim` is the
   pulse time in the block.
