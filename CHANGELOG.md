@@ -109,7 +109,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `resp_metrics.app` open a recording and an optional batch JSON configuration
   from file dialogs and show the cycle review in a native window. The `desktop`
   extra installs pywebview and adichtion, and `packaging/macos/build_app.sh`
-  builds the app with PyInstaller and the bundled converter.
+  builds the app with PyInstaller and the bundled converter. The converter
+  comes from the Neures-1158 fork of adichtion, which reads LabChart records
+  with disabled channel slots.
 - Find adichtion in `~/.local/bin` and Homebrew folders when it is not on
   `PATH`, or run it as a Python module when it is installed in the same
   environment.
