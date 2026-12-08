@@ -101,11 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `channel_units` to set a channel's unit when the recording header is
-  wrong or missing, recorded in the settings and marked as assumed in the
-  diagnostics, with a matching option in the desktop setup screen. Warn when
-  a pressure channel's 1st–99th percentile spread is below 0.05, implausible
-  in cmH₂O.
+- Warn when a pressure channel's 1st–99th percentile spread is below 0.05,
+  implausible in cmH₂O, which usually means an uncalibrated channel in volts.
 
 - Add a setup screen to the desktop app. It lists the channels stored in the
   recording with their units, preselects likely channels, shows the most

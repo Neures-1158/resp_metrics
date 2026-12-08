@@ -58,9 +58,6 @@
     <section>
       <h2>Channels</h2>
       <div class="grid" id="channels"></div>
-      <p class="check"><input id="assume_cmh2o" type="checkbox">
-        <label for="assume_cmh2o">Treat the selected pressure channels as cmH₂O, whatever unit the file declares</label></p>
-      <small>Use only when the file's units are wrong. Values are not rescaled: a channel stored in volts stays in volts.</small>
     </section>
 
     <section>
@@ -189,7 +186,6 @@ function apply(options) {
   $("mechanically_ventilated").checked = !!options.mechanically_ventilated;
   $("inspiratory_flow").value = options.inspiratory_flow_positive === undefined || options.inspiratory_flow_positive === null
     ? "" : options.inspiratory_flow_positive ? "positive" : "negative";
-  $("assume_cmh2o").checked = !!options.channel_units && Object.values(options.channel_units).includes("cmH2O");
   $("pdi_max").value = options.pdi_max ?? "";
   $("pga_max").value = options.pga_max ?? "";
   $("ratings").innerHTML = "";
@@ -213,11 +209,6 @@ function collect() {
     if (input.value.trim() && select.value) ratings[input.value.trim()] = select.value;
   }
   if (Object.keys(ratings).length) options.rating_cols = ratings;
-  if ($("assume_cmh2o").checked) {
-    const units = {};
-    for (const key of ["pressure_col", "pes_col", "pga_col", "pdi_col"]) if (options[key]) units[options[key]] = "cmH2O";
-    if (Object.keys(units).length) options.channel_units = units;
-  }
   return options;
 }
 

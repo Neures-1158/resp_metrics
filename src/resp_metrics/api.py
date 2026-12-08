@@ -423,7 +423,6 @@ def compute_from_labchart(
     petco2_col: str | None = None,
     spo2_col: str | None = None,
     rating_cols: dict[str, str] | None = None,
-    channel_units: dict[str, str] | None = None,
     vas_s_col: str | None = None,
     vas_a_col: str | None = None,
     pdi_max: float | None = None,
@@ -475,11 +474,6 @@ def compute_from_labchart(
     spo2_col : str or None, default None
         Recorded SpO2 channel in percent. Take the median of samples in
         (0, 100] over each complete cycle.
-    channel_units : dict or None, default None
-        Units to assume for channels, as ``{channel: unit}``, replacing the
-        units declared in the block headers. Use only when the header is wrong
-        or missing. The diagnostics mark these units as assumed and warn when
-        a pressure channel's amplitude is implausible in cmH2O.
     rating_cols : dict or None, default None
         Recorded rating channels, such as visual analogue scales entered with
         a slider, as ``{output_name: channel}``. Each output column holds the
@@ -557,8 +551,6 @@ def compute_from_labchart(
     resolved = {}
     unit_details = {}
     unit_checks, amplitude_checks = [], []
-    if channel_units is not None and not isinstance(channel_units, dict):
-        raise ValueError("channel_units must map channel names to units")
     channel_options = dict(
         volume_col=volume_col,
         pressure_col=pressure_col,
@@ -592,10 +584,6 @@ def compute_from_labchart(
         )
         titles = header.get("ChannelTitle", [])
         units, unit_sources = header_units(header)
-        for position, title in enumerate(titles):
-            if title in (channel_units or {}) and position < len(units):
-                units[position] = channel_units[title]
-                unit_sources[position] = "channel_units"
         frame = lc.get_block_df(number)
         amplitude_checks += check_pressure_amplitude(number, frame, channel_options)
         unit_checks += check_channel_units(
@@ -728,8 +716,6 @@ def compute_from_labchart(
         parameters["vas_a_col"] = vas_a_col
     if rating_cols:
         parameters["rating_cols"] = dict(rating_cols)
-    if channel_units:
-        parameters["channel_units"] = dict(channel_units)
     if inspiratory_flow_positive is not None:
         parameters["inspiratory_flow_positive"] = inspiratory_flow_positive
     result["analysis"] = dict(
