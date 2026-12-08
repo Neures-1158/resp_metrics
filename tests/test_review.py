@@ -452,8 +452,11 @@ def test_review_cli_accepts_custom_marker_labels(monkeypatch, tmp_path, capsys):
     source.write_text(text.replace("INSPI", "INSP").replace("EXPI", "EXP"))
     argv = ["resp-metrics-review", str(source), "--review", "none"]
     monkeypatch.setattr("sys.argv", argv)
-    main()
-    assert "Block 1: 0/0 cycles flagged" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        main()
+    error = capsys.readouterr().err
+    assert "No complete cycle: read 0 'INSPI' and 0 'EXPI' markers" in error
+    assert "--insp-label" in error
     monkeypatch.setattr(
         "sys.argv", argv + ["--insp-label", "INSP", "--expi-label", "EXP"]
     )

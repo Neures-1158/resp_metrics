@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from dash import ALL, Dash, Input, Output, State, ctx, dcc, html, no_update
 
-from ._diagnostics import describe
+from ._diagnostics import describe, empty_reason, marker_counts
 from .review_data import ReviewData, cycle_key
 from .review_plot import (
     autoscale_figure,
@@ -1300,6 +1300,12 @@ def main():
             print(f"Block {block}: flow in {unit['used']} ({unit['source']})")
         for line in describe(data.result["analysis"]["diagnostics"]):
             print(f"Warning: {line}")
+        if not data.cycles:
+            counts = marker_counts(data.result["qc_summary"].values())
+            raise ValueError(
+                empty_reason(counts, parameters)
+                + ". Check --insp-label and --expi-label."
+            )
         flagged_blocks = []
         for block in data.blocks:
             cycles = data.result["ventilatory"][block]

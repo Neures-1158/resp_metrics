@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Stop the review CLI with the marker counts and rejection reasons when no
+  complete cycle is found, instead of opening an empty review.
+
 - Align pre-commit hooks with the Black, isort and Ruff checks run in CI, check
   the command-line entry points in the CI build job, and ask for the command,
   configuration and channel units in bug reports.

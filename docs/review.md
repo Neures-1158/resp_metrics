@@ -37,6 +37,8 @@ the recorded flow convention independently of the mechanics mode.
 Channel names and units follow the analysis API. Pressure is in cmH₂O.
 At launch, the command prints the effective settings, the flow unit used for
 each block and any [unit or flow sign warning](batch.md#channel-unit-and-flow-sign-checks).
+If no complete cycle is found, it stops and reports the markers read and the
+rejection reasons instead of opening an empty review.
 Use `--petco2-col PetCO2` and `--spo2-col SpO2` to include calibrated
 [gas exchange channels](metrics.md#gas-exchange) in cycle review and block summaries. Use `--vas-s-col "VAS S"` and
 `--vas-a-col "VAS A"` for recorded [VAS channels](metrics.md#visual-analogue-scales).

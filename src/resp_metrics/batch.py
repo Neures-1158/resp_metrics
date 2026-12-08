@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pandas as pd
 
-from ._diagnostics import describe
+from ._diagnostics import describe, empty_reason, marker_counts
 from .export import save_run
 from .protocol import assign_conditions
 from .review_data import ReviewData
@@ -18,29 +18,6 @@ from .summary import summarize_cycles
 from .templates import average_cycles
 
 __all__ = ["compute_batch"]
-
-_QC_COUNTS = (
-    "n_inspi",
-    "n_expi",
-    "missing_expiration",
-    "multiple_expirations",
-    "unpaired_expiration",
-    "incomplete_final_inspiration",
-    "marker_like_comment",
-    "other_comment",
-)
-
-
-def _empty_reason(counts, analysis):
-    """Explain why a record produced no complete cycle."""
-    labels = analysis["parameters"]
-    reasons = ", ".join(f"{key}={counts[key]}" for key in _QC_COUNTS[2:] if counts[key])
-    return (
-        "No complete cycle: read "
-        f"{counts['n_inspi']} {labels['insp_label']!r} and "
-        f"{counts['n_expi']} {labels['expi_label']!r} markers"
-        + (f"; {reasons}" if reasons else "")
-    )
 
 
 def compute_batch(
@@ -218,17 +195,15 @@ def compute_batch(
                     data.source, staging / identity["record_id"], None, tables, analysis
                 )
                 summaries.extend(record_summaries)
-                qc = pd.concat(
-                    [data.result["qc_summary"][block] for block in data.blocks],
-                    ignore_index=True,
-                )
-                counts = {key: int(qc[key].sum()) for key in _QC_COUNTS}
+                counts = marker_counts(data.result["qc_summary"].values())
                 log.update(counts)
                 log["warnings"] = "; ".join(
                     describe(data.result["analysis"]["diagnostics"])
                 )
                 if n_total == 0:
-                    log["error"] = _empty_reason(counts, data.result["analysis"])
+                    log["error"] = empty_reason(
+                        counts, data.result["analysis"]["parameters"]
+                    )
                 log.update(
                     status="success" if n_total else "empty",
                     run_dir=str(run.relative_to(staging)),

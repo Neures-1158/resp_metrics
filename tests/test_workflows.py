@@ -79,7 +79,13 @@ def test_units_channels_and_invalid_blocks(tmp_path):
 
 
 def test_real_marker_quality():
-    result = compute_from_labchart(MECH, block=4, flow_col="Flow", flow_unit="L/min")
+    result = compute_from_labchart(
+        MECH,
+        block=4,
+        flow_col="Flow",
+        flow_unit="L/min",
+        inspiratory_flow_positive=True,
+    )
     event = result["qc"].loc[result["qc"]["Comment"] == "INSPI #* Para"].iloc[0]
     assert event["event"] == "marker_like_comment"
     assert event["time_block"] == pytest.approx(2.09)

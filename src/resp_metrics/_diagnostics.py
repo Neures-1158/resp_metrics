@@ -108,3 +108,34 @@ def describe(diagnostics):
         if item["level"] == "suspect"
     ]
     return lines
+
+
+QC_COUNTS = (
+    "n_inspi",
+    "n_expi",
+    "missing_expiration",
+    "multiple_expirations",
+    "unpaired_expiration",
+    "incomplete_final_inspiration",
+    "marker_like_comment",
+    "other_comment",
+)
+
+
+def marker_counts(qc_summaries):
+    """Sum marker and rejection counts over per-block QC summaries."""
+    return {
+        key: int(sum(summary[key].sum() for summary in qc_summaries))
+        for key in QC_COUNTS
+    }
+
+
+def empty_reason(counts, parameters):
+    """Explain why an analysis produced no complete cycle."""
+    reasons = ", ".join(f"{key}={counts[key]}" for key in QC_COUNTS[2:] if counts[key])
+    return (
+        "No complete cycle: read "
+        f"{counts['n_inspi']} {parameters['insp_label']!r} and "
+        f"{counts['n_expi']} {parameters['expi_label']!r} markers"
+        + (f"; {reasons}" if reasons else "")
+    )

@@ -4,9 +4,10 @@
 
 ## Scientific conventions
 
-- Build cycles from user-placed `INSPI` and `EXPI` annotations. A complete cycle has an `EXPI` strictly between two consecutive `INSPI` markers.
+- Build cycles from user-placed `INSPI` and `EXPI` annotations, whose labels users can change with `insp_label` and `expi_label`. A complete cycle has an `EXPI` strictly between two consecutive `INSPI` markers.
 - Preserve the flow convention: inspiration is negative during spontaneous breathing and positive during mechanical ventilation. Use `NaN` for physiologically unavailable metrics where the API represents them as missing.
-- When changing a metric, check its physiological definition, units, sign, reference value and calculation window against [docs/metrics.md](docs/metrics.md). Keep the implementation, documentation and numerical tests aligned. For pressure–time products, check the pressure reference, integration bounds and any per-minute normalization explicitly.
+- Expected channel units (L, cmH₂O, mmHg, %) and the flow sign check live in `src/resp_metrics/_diagnostics.py`. Keep them aligned with [docs/batch.md](docs/batch.md#channel-unit-and-flow-sign-checks) when adding a channel or a unit.
+- When changing a metric, check its physiological definition, units, sign, reference value and calculation window against [docs/metrics.md](docs/metrics.md). Period summaries, condition windows and average cycles are defined in [docs/conditions.md](docs/conditions.md). Keep the implementation, documentation and numerical tests aligned. For pressure–time products, check the pressure reference, integration bounds and any per-minute normalization explicitly.
 
 ## Verification
 
