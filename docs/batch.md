@@ -66,6 +66,8 @@ recording runs include original tables, retained/condition-labelled rows,
 per-condition summaries and optional templates. Their manifests include the
 protocol windows, replayed decisions and template units and resolution.
 
+Each folder also contains `columns.csv`, the [dictionary of its columns](columns.md).
+
 `batch_log.csv` records the status of each row (`success`, `empty` or `error`)
 and gives counts of total, retained, excluded, assigned and unassigned breaths.
 It also gives the number of `INSPI` and `EXPI` markers read and the rejection

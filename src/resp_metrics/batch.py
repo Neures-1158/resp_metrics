@@ -13,6 +13,7 @@ import pandas as pd
 
 from ._diagnostics import describe, empty_reason, marker_counts
 from .api import compute_from_labchart
+from .columns import column_dictionary
 from .export import save_run
 from .protocol import assign_conditions
 from .review_data import ReviewData
@@ -246,6 +247,9 @@ def compute_batch(
         log = pd.DataFrame(logs)
         summary.to_csv(staging / "summary.csv", index=False)
         log.to_csv(staging / "batch_log.csv", index=False)
+        column_dictionary(dict(summary=summary.columns, batch_log=log.columns)).to_csv(
+            staging / "columns.csv", index=False
+        )
         staging.rename(destination)
     return dict(run_dir=destination, summary=summary, log=log)
 

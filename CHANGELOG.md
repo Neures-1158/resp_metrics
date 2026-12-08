@@ -84,6 +84,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Write `columns.csv` with the unit, definition, window and aggregation of every
+  exported column next to each analysis and batch output, and document the
+  columns in `docs/columns.md`, generated from `resp_metrics.columns`.
+
 - Add optional VAS S and VAS A measurements at INSPI to cycle metrics and summaries.
 
 - Support recorded PetCO2 and SpO2 channels in cycle metrics, CSV exports,

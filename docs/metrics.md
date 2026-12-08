@@ -3,7 +3,8 @@
 Period summaries by experimental condition and phase-averaged waveforms are
 described in [Conditions, effort summaries and average cycles](conditions.md).
 The [public numerical references](references.md) give independently computed
-values for the example recordings.
+values for the example recordings. Every exported column is listed with its
+unit, window and aggregation in [Export columns](columns.md).
 
 [Project overview](../README.md) · [Worked examples](../examples/example_notebook.ipynb)
 

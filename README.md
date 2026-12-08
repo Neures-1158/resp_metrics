@@ -178,6 +178,7 @@ The [example notebook](examples/example_notebook.ipynb) exports cycle, ventilati
 For a period summary, calculate breathing frequency and minute ventilation from
 the total time and volume of the included breaths.
 [Aggregation formulas](docs/metrics.md#summarising-a-period) ·
+[Export columns](docs/columns.md) ·
 [Conditions and average cycles](docs/conditions.md) ·
 [Numerical references](docs/references.md) ·
 [Migration guide](docs/migration.md)
