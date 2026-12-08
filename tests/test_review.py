@@ -441,6 +441,26 @@ def test_channel_order_is_stable_when_toggled(recording):
     assert names == ["Flow", "Pmo", "Pes", "Pga", "Pdi"]
 
 
+def test_review_cli_accepts_custom_marker_labels(monkeypatch, tmp_path, capsys):
+    source = tmp_path / "custom.txt"
+    text = (
+        Path(__file__).resolve().parents[1]
+        / "examples"
+        / "data"
+        / "labchart_file_vs.example.txt"
+    ).read_text()
+    source.write_text(text.replace("INSPI", "INSP").replace("EXPI", "EXP"))
+    argv = ["resp-metrics-review", str(source), "--review", "none"]
+    monkeypatch.setattr("sys.argv", argv)
+    main()
+    assert "Block 1: 0/0 cycles flagged" in capsys.readouterr().out
+    monkeypatch.setattr(
+        "sys.argv", argv + ["--insp-label", "INSP", "--expi-label", "EXP"]
+    )
+    main()
+    assert "/11 cycles flagged" in capsys.readouterr().out
+
+
 def test_review_orders_repo_metrics_and_accepts_tti_maxima(monkeypatch, tmp_path):
     apps = []
     monkeypatch.setattr(

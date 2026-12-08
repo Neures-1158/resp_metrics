@@ -27,6 +27,11 @@ Saved decisions can be applied in a separate [batch run](batch.md).
 
 Use `--block 1 2` to select blocks, `--mechanically-ventilated` for positive
 inspiratory flow by default, and `--port 8051` to choose another local port.
+Cycles are built from `INSPI` and `EXPI` comments by default. If your
+recordings use other comments, pass them with `--insp-label` and `--expi-label`,
+for example `--insp-label I --expi-label E`. The batch configuration accepts the
+same settings as `insp_label` and `expi_label`.
+
 Use `--inspiratory-flow positive` or `--inspiratory-flow negative` to override
 the recorded flow convention independently of the mechanics mode.
 Channel names and units follow the analysis API. Pressure is in cmH₂O.

@@ -1213,6 +1213,12 @@ def main():
     parser.add_argument("--pga-max", type=float, help="Measured maximum Pga (cmH₂O)")
     parser.add_argument("--mechanically-ventilated", action="store_true", default=None)
     parser.add_argument("--inspiratory-flow", choices=("positive", "negative"))
+    parser.add_argument(
+        "--insp-label", help="Comment marking inspiration onset (default INSPI)"
+    )
+    parser.add_argument(
+        "--expi-label", help="Comment marking expiration onset (default EXPI)"
+    )
     parser.add_argument("--block", nargs="+", type=int)
     parser.add_argument("--review-file", type=Path)
     parser.add_argument(
@@ -1264,6 +1270,8 @@ def main():
         "pga_max",
         "block",
         "mechanically_ventilated",
+        "insp_label",
+        "expi_label",
     ):
         value = getattr(args, key)
         if value is not None:

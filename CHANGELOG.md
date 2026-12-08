@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Accept custom inspiration and expiration comment labels in the review CLI with
+  `--insp-label` and `--expi-label`.
+
 - Mark batch records without any complete cycle as `empty` rather than
   `success`, log marker counts and rejection reasons for every record, and exit
   with status 1 when a record is empty.
