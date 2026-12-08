@@ -61,6 +61,8 @@ class ReviewData:
         options = dict(options)
         options.pop("output_dir", None)
         options.pop("output_prefix", None)
+        for key in ("stim_col", "mip_label"):  # MIP and twitch options
+            options.pop(key, None)
         options.setdefault("block", None)
         if native:
             with tempfile.TemporaryDirectory(prefix="resp-metrics-") as directory:

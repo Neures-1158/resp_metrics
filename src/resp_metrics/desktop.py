@@ -93,6 +93,7 @@ class Api:
         self._data = None
         self._url = None
         self._info = None
+        self._maneuvers = None
 
     def _dialog(self, kind, types, **kwargs):
         import webview
@@ -167,6 +168,59 @@ class Api:
             self._window.set_title(f"resp_metrics · {self._data.source.name}")
             self._window.load_url(self._url)
         return {"url": self._url}
+
+    @_errors_as_messages
+    def measure_maneuvers(self, options):
+        """Measure MIP and twitches and show them in a second window."""
+        from .maneuver_page import maneuver_page
+        from .maneuvers import (
+            load_recording,
+            maneuver_channels,
+            maneuvers_from_labchart,
+        )
+
+        if self._source is None:
+            raise ValueError("Choose a recording first")
+        options = validate_options(dict(options))
+        check_units(self._info, options)
+        keys = ("pressure_col", "pes_col", "pga_col", "pdi_col", "stim_col")
+        settings = {key: options[key] for key in keys if options.get(key)}
+        if options.get("mip_label"):
+            settings["mip_label"] = options["mip_label"]
+        lc = load_recording(self._source, maneuver_channels(settings))
+        result = maneuvers_from_labchart(lc, **settings)
+        self._maneuvers = result
+        page = maneuver_page(
+            lc, result, settings, f"MIP and twitches · {self._source.name}"
+        )
+        if self._window is not None:
+            import webview
+
+            webview.create_window(
+                f"MIP and twitches · {self._source.name}",
+                html=page,
+                js_api=self,
+                width=1200,
+                height=860,
+            )
+        return {"mip": len(result["mip"]), "twitch": len(result["twitch"])}
+
+    @_errors_as_messages
+    def save_maneuvers(self):
+        if self._maneuvers is None:
+            raise ValueError("Measure the MIP and twitches first")
+        name = f"{self._source.stem}-maneuvers.csv"
+        path = self._dialog("SAVE", ("CSV (*.csv)",), save_filename=name)
+        if path is None:
+            return False
+        stem = path.with_suffix("")
+        stem = stem.with_name(stem.name.removesuffix("-maneuvers"))
+        paths = []
+        for kind in ("mip", "twitch"):
+            target = stem.with_name(f"{stem.name}-{kind}.csv")
+            self._maneuvers[kind].to_csv(target, index=False)
+            paths.append(str(target))
+        return {"paths": paths}
 
     def show_setup(self):
         self._data = None

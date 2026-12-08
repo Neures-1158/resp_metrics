@@ -76,3 +76,27 @@ def test_a_pressure_channel_is_required():
         maneuvers_from_labchart(
             _recording([("mip", np.zeros(10), np.zeros(10), np.zeros(10))])
         )
+
+
+def test_page_and_options(tmp_path):
+    from resp_metrics.batch import validate_options
+    from resp_metrics.maneuver_page import maneuver_page
+
+    n = 3000
+    stim = np.zeros(n)
+    stim[1000] = 5.0
+    pes = np.full(n, -2.0)
+    pes[1030:1060] = -10.0
+    lc = _recording(
+        [
+            ("t_mip_1", -40 + 0 * pes, 20 + 0 * pes, np.zeros(n)),
+            ("stim", pes, -pes, stim),
+        ]
+    )
+    settings = dict(pes_col="Pes", pga_col="Pga", stim_col="Stim")
+    result = maneuvers_from_labchart(lc, **settings)
+    page = maneuver_page(lc, result, settings, "MIP and twitches")
+    assert page.count("plotly-graph-div") == 2 and "t_mip_1" in page
+    assert validate_options(
+        {"flow_col": "Flow", "stim_col": "Stim", "mip_label": "mip"}
+    )

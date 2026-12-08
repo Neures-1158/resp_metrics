@@ -70,3 +70,14 @@ build/macos/dist/resp_metrics.app/Contents/MacOS/resp_metrics
 - One recording at a time.
 - No batch run from the app. Use `resp-metrics-batch`.
 - Unsigned build for the building Mac's architecture only.
+
+## MIP and twitches
+
+**MIP and twitches…** measures blocks without cycles from the pressure and
+**Stimulation** channels. A block whose comment contains the **MIP blocks**
+text (default `mip`) is a MIP. Each pulse on the stimulation channel is a
+twitch. Blocks with a `suppr` or `supp` comment are skipped. A second window
+lists the values and shows every trace, with the 1 s MIP window shaded and
+the twitch baseline (dotted) and peak (dashed). **Save CSV…** writes
+`<name>-mip.csv` and `<name>-twitch.csv`. The definitions are in
+[metrics.md](metrics.md#mip-and-twitch-pressures).

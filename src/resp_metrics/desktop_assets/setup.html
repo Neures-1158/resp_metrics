@@ -71,6 +71,7 @@
       <div class="grid">
         <label for="insp_label">Inspiration onset</label><input id="insp_label" type="text" list="labels"><small>Comment marking each inspiration</small>
         <label for="expi_label">Expiration onset</label><input id="expi_label" type="text" list="labels"><small>Comment marking each expiration</small>
+        <label for="mip_label">MIP blocks</label><input id="mip_label" type="text"><small>Text in the comment of each MIP block, e.g. mip</small>
       </div>
       <datalist id="labels"></datalist>
       <datalist id="channel-names"></datalist>
@@ -98,6 +99,7 @@
   <button id="load">Load configuration…</button>
   <button id="save">Save configuration…</button>
   <span class="spacer"></span>
+  <button id="maneuvers" disabled>MIP and twitches…</button>
   <button id="continue" class="hidden">Continue to review</button>
   <button id="analyse" class="primary" disabled>Analyse and review</button>
 </footer>
@@ -113,6 +115,7 @@ const CHANNELS = [
   ["pdi_col", "Transdiaphragmatic pressure (Pdi)", "Leave empty to derive Pga − Pes"],
   ["petco2_col", "PetCO₂", "mmHg"],
   ["spo2_col", "SpO₂", "%"],
+  ["stim_col", "Stimulation", "Optional. Each pulse is a twitch"],
 ];
 const UNITS = ["", "L/s", "L/min", "mL/s", "mL/min"];
 let recording = null;
@@ -170,6 +173,7 @@ function buildForm(info) {
   apply(info.guesses);
   $("form").classList.remove("hidden");
   $("analyse").disabled = !recording;
+  $("maneuvers").disabled = !recording;
 }
 
 function addRating(name = "", channel = "") {
@@ -185,6 +189,7 @@ function apply(options) {
   for (const [key] of CHANNELS) $(key).value = options[key] ?? "";
   $("insp_label").value = options.insp_label ?? "INSPI";
   $("expi_label").value = options.expi_label ?? "EXPI";
+  $("mip_label").value = options.mip_label ?? "mip";
   $("mechanically_ventilated").checked = !!options.mechanically_ventilated;
   $("inspiratory_flow").value = options.inspiratory_flow_positive === undefined || options.inspiratory_flow_positive === null
     ? "" : options.inspiratory_flow_positive ? "positive" : "negative";
@@ -202,6 +207,7 @@ function collect() {
   for (const [key] of CHANNELS) if ($(key).value.trim()) options[key] = $(key).value.trim();
   options.insp_label = $("insp_label").value.trim() || "INSPI";
   options.expi_label = $("expi_label").value.trim() || "EXPI";
+  if ($("mip_label").value.trim() && $("mip_label").value.trim() !== "mip") options.mip_label = $("mip_label").value.trim();
   if ($("mechanically_ventilated").checked) options.mechanically_ventilated = true;
   if ($("inspiratory_flow").value) options.inspiratory_flow_positive = $("inspiratory_flow").value === "positive";
   for (const key of ["pdi_max", "pga_max"]) if ($(key).value !== "") options[key] = Number($(key).value);
@@ -256,6 +262,13 @@ $("analyse").onclick = async () => {
   }
 };
 $("continue").onclick = () => call("open_review");
+$("maneuvers").onclick = async () => {
+  $("maneuvers").disabled = true;
+  status("busy", "Measuring MIP and twitches… Native .adicht files are converted first.");
+  const result = await call("measure_maneuvers", collect());
+  $("maneuvers").disabled = false;
+  if (result) status("busy", `${result.mip} MIP and ${result.twitch} twitches. They open in a new window.`);
+};
 </script>
 </body>
 </html>

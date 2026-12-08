@@ -28,6 +28,7 @@ _PATTERNS = {
     "pdi_col": (r"pdi",),
     "petco2_col": (r"petco2", r"etco2", r"co2", r"pco2"),
     "spo2_col": (r"spo2", r"sat", r"sao2"),
+    "stim_col": (r"stim", r"stim.*", r"trig.*"),
 }
 _RATING = re.compile(r"^(vas|eva|borg)\b", re.IGNORECASE)
 

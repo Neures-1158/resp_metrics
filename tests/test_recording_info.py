@@ -18,6 +18,7 @@ def test_inspect_reads_channels_units_and_markers():
         pressure_col="Pmo",
         pes_col="Pes",
         pga_col="Pga",
+        stim_col="Stim",
         pdi_col="Pdi",
         insp_label="INSPI",
         expi_label="EXPI",

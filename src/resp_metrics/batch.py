@@ -22,6 +22,9 @@ from .templates import average_cycles
 
 __all__ = ["compute_batch", "read_options", "validate_options"]
 
+# Options for MIP and twitch measurements, ignored by the cycle analysis.
+MANEUVER_OPTIONS = {"stim_col", "mip_label"}
+
 
 def validate_options(options, origin="Analysis options"):
     """Check that analysis options are a JSON object of known API keywords."""
@@ -29,7 +32,9 @@ def validate_options(options, origin="Analysis options"):
         raise ValueError(f"{origin} must contain a JSON object")
     if {"output_dir", "output_prefix"} & options.keys():
         raise ValueError("Analysis options cannot set output_dir or output_prefix")
-    allowed = set(inspect.signature(compute_from_labchart).parameters) - {"path"}
+    allowed = (
+        set(inspect.signature(compute_from_labchart).parameters) - {"path"}
+    ) | MANEUVER_OPTIONS
     unknown = sorted(options.keys() - allowed)
     if unknown:
         raise ValueError(

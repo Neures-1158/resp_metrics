@@ -158,8 +158,8 @@ def maneuvers_from_labchart(
     return {"mip": pd.DataFrame(mip_rows), "twitch": pd.DataFrame(twitch_rows)}
 
 
-def compute_maneuvers(path, *, adichtion=None, **options):
-    """Read a LabChart text export or a native ``.adicht`` file and measure it."""
+def load_recording(path, channels, adichtion=None):
+    """Parse a text export, or convert the listed channels of an ``.adicht`` file."""
     import tempfile
 
     from ._adicht import export_adicht, read_adichtion_export
@@ -167,14 +167,20 @@ def compute_maneuvers(path, *, adichtion=None, **options):
 
     path = Path(path)
     if path.suffix.lower() != ".adicht":
-        return maneuvers_from_labchart(load_labchart(path), **options)
-    channels = [
-        options[key]
-        for key in ("pressure_col", "pes_col", "pga_col", "pdi_col", "stim_col")
-        if options.get(key)
-    ]
+        return load_labchart(path)
     with tempfile.TemporaryDirectory(prefix="resp-metrics-") as directory:
         converted = Path(directory) / "recording.txt"
         export_adicht(path, converted, adichtion, channels)
-        lc = read_adichtion_export(converted)
+        return read_adichtion_export(converted)
+
+
+def maneuver_channels(options):
+    """Channels a measurement with ``options`` reads."""
+    keys = ("pressure_col", "pes_col", "pga_col", "pdi_col", "stim_col")
+    return [options[key] for key in keys if options.get(key)]
+
+
+def compute_maneuvers(path, *, adichtion=None, **options):
+    """Read a LabChart text export or a native ``.adicht`` file and measure it."""
+    lc = load_recording(path, maneuver_channels(options), adichtion)
     return maneuvers_from_labchart(lc, **options)
