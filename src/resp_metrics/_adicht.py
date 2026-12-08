@@ -186,6 +186,9 @@ def validate_adicht(lc, records, options):
                 f"Block {number}: flow channel {flow!r} has unit {declared[flow]!r}. "
                 f"Use the calibrated stored flow unit. {TXT_HELP}"
             ) from exc
+        for channel, unit in (options.get("channel_units") or {}).items():
+            if channel in declared:
+                declared[channel] = unit
         for key, channel in channels.items():
             expected = channel_units[key]
             unit = declared[channel].lower().replace(" ", "").replace("₂", "2")

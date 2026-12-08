@@ -132,3 +132,27 @@ def test_range_units_are_checked_and_traced():
     assert (check["level"], check["declared_from"]) == ("ok", "Range")
     with pytest.raises(ValueError, match="declared in 'mmHg'"):
         check_channel_units(1, dict(pes_col="Pes"), ["Pes"], ["mmHg"], ["Range"])
+
+
+def test_channel_units_override_header_and_are_traced(tmp_path):
+    source = tmp_path / "volts.txt"
+    text = (DATA / "labchart_file_pressures.example.txt").read_text()
+    source.write_text(text.replace("11.88 cmH2O", "11.88 mmHg", 1))
+    with pytest.raises(ValueError, match="declared in 'mmHg'"):
+        compute_from_labchart(source, flow_col="flow", pes_col="Pes")
+    result = compute_from_labchart(
+        source, flow_col="flow", pes_col="Pes", channel_units={"Pes": "cmH2O"}
+    )
+    (check,) = result["analysis"]["diagnostics"]["channel_units"]
+    assert (check["declared_from"], check["level"]) == ("channel_units", "ok")
+    assert result["analysis"]["parameters"]["channel_units"] == {"Pes": "cmH2O"}
+
+
+def test_tiny_pressure_spread_is_flagged():
+    from resp_metrics._diagnostics import check_pressure_amplitude
+
+    frame = pd.DataFrame(dict(Pes=np.linspace(-0.002, 0.001, 100), Pga=[0, 20] * 50))
+    checks = check_pressure_amplitude(1, frame, dict(pes_col="Pes", pga_col="Pga"))
+    assert [item["level"] for item in checks] == ["suspect", "ok"]
+    (line,) = describe(dict(pressure_amplitude=checks))
+    assert "implausible in cmH2O" in line

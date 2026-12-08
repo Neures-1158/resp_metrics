@@ -99,12 +99,49 @@ def check_flow_sign(block, frame, cycles, flow_col, inspiratory_positive):
     )
 
 
+# Below this 1st-99th percentile spread, a pressure is unlikely to be in cmH2O.
+_MIN_PRESSURE_SPREAD = 0.05
+_PRESSURES = ("pressure_col", "pes_col", "pga_col", "pdi_col")
+
+
+def check_pressure_amplitude(block, frame, channels):
+    """Flag pressure channels whose spread is implausibly small for cmH2O."""
+    checks = []
+    for option in _PRESSURES:
+        title = channels.get(option)
+        if title is None or title not in frame:
+            continue
+        values = frame[title].to_numpy(dtype=float)
+        values = values[np.isfinite(values)]
+        if not values.size:
+            continue
+        low, high = np.percentile(values, [1, 99])
+        spread = float(high - low)
+        checks.append(
+            dict(
+                block=block,
+                option=option,
+                channel=title,
+                spread=spread,
+                level="suspect" if spread < _MIN_PRESSURE_SPREAD else "ok",
+            )
+        )
+    return checks
+
+
 def describe(diagnostics):
     """Return one readable line per suspect unit or flow sign."""
     lines = [
         f"Block {item['block']}: {item['option']} {item['channel']!r} declared "
         f"in {item['declared']!r}, expected {item['expected']}"
         for item in diagnostics.get("channel_units", [])
+        if item["level"] == "suspect"
+    ]
+    lines += [
+        f"Block {item['block']}: {item['option']} {item['channel']!r} spans only "
+        f"{item['spread']:.3g} between its 1st and 99th percentiles, implausible "
+        "in cmH2O; check its calibration"
+        for item in diagnostics.get("pressure_amplitude", [])
         if item["level"] == "suspect"
     ]
     lines += [

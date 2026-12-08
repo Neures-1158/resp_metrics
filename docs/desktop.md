@@ -31,8 +31,11 @@ another recording…** to start again.
 
 Pressure channels must be calibrated in cmH₂O in the recording. A native file
 whose pressures are stored in volts, without a LabChart units conversion, is
-rejected with the channel name. Calibrate the channel in LabChart or leave it
-unselected.
+rejected with the channel name. Calibrate the channel in LabChart, leave it
+unselected, or tick **Treat the selected pressure channels as cmH₂O** when the
+file's unit is wrong but the values are already in cmH₂O. That option does not
+rescale volts. A pressure with an implausibly small amplitude is listed among
+the warnings before the review opens.
 
 Native files are converted with only the selected channels. A 150 MB
 recording with 18 blocks at 10 kHz takes about one minute on a recent Mac.

@@ -101,6 +101,12 @@ A `Range` in volts describes the input amplifier, not the exported values, and
 leaves the unit undeclared. `declared_from` in the diagnostics records which
 line was used. The same rule gives the flow unit when `flow_unit` is omitted.
 
+When a header is wrong or missing, `"channel_units": {"Pes": "cmH2O"}` sets the
+unit of a channel. The values are not rescaled. `declared_from` then reads
+`channel_units`. Every pressure channel is also checked for amplitude: a spread
+between its 1st and 99th percentiles below 0.05 is reported as implausible in
+cmH₂O, which usually means an uncalibrated channel stored in volts.
+
 | Check | Result | Effect |
 | --- | --- | --- |
 | Unit matches the expected one (L for volume, cmH₂O for pressures, mmHg for PetCO₂, % for SpO₂) | `ok` | None |
