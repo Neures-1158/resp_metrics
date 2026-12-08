@@ -144,7 +144,7 @@ def _process_single_block(
     petco2_col, spo2_col : str or None
         Optional recorded gas exchange channels.
     vas_s_col, vas_a_col : str or None
-        Optional recorded VAS channels.
+        Optional recorded rating channels, such as VAS.
     pdi_max : float or None
         Maximal transdiaphragmatic pressure (cmH2O) used to normalise TTIdi.
     pga_max : float or None
@@ -413,7 +413,8 @@ def compute_from_labchart(
         Recorded SpO2 channel in percent. Take the median of samples in
         (0, 100] over each complete cycle.
     vas_s_col, vas_a_col : str or None, default None
-        Recorded VAS channels. Take the sample nearest INSPI in the
+        Up to two recorded rating channels, such as visual analogue scales
+        entered with a slider. Take the sample nearest INSPI in the
         original recording units.
     pdi_max : float or None, default None
         Maximal transdiaphragmatic pressure (cmH2O) measured during a maximal

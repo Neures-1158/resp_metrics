@@ -87,8 +87,8 @@ The tables below are generated from `resp_metrics.columns`. Run
 | `Pmo_mean` | cmH₂O | Arithmetic mean of recorded mouth pressure | INSPI to EXPI |
 | `PetCO2` | mmHg | Maximum finite nonnegative PetCO₂ sample, no plateau or delay correction | EXPI to next INSPI |
 | `SpO2` | % | Median of finite SpO₂ samples in (0, 100] | INSPI to next INSPI |
-| `VAS_S` | recorded scale | Recorded VAS S value, sign kept | Sample nearest INSPI |
-| `VAS_A` | recorded scale | Recorded VAS A value, sign kept | Sample nearest INSPI |
+| `VAS_S` | recorded channel unit | First rating channel (vas_s_col), such as a VAS, scale and sign kept | Sample nearest INSPI |
+| `VAS_A` | recorded channel unit | Second rating channel (vas_a_col), scale and sign kept | Sample nearest INSPI |
 | `Pes_ee` | cmH₂O | Pes reference level, channel offset included | Sample nearest INSPI |
 | `dPes` | cmH₂O | Baseline Pes minus minimum inspiratory Pes | INSPI to EXPI |
 | `dPga` | cmH₂O | Maximum inspiratory Pga minus its baseline | INSPI to EXPI |

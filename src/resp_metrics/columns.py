@@ -79,8 +79,16 @@ _CYCLE_METRICS = {
         _EXP,
     ),
     "SpO2": ("%", "Median of finite SpO₂ samples in (0, 100]", _CYCLE),
-    "VAS_S": ("recorded scale", "Recorded VAS S value, sign kept", _AT_INSPI),
-    "VAS_A": ("recorded scale", "Recorded VAS A value, sign kept", _AT_INSPI),
+    "VAS_S": (
+        "recorded channel unit",
+        "First rating channel (vas_s_col), such as a VAS, scale and sign kept",
+        _AT_INSPI,
+    ),
+    "VAS_A": (
+        "recorded channel unit",
+        "Second rating channel (vas_a_col), scale and sign kept",
+        _AT_INSPI,
+    ),
     "Pes_ee": ("cmH₂O", "Pes reference level, channel offset included", _AT_INSPI),
     "dPes": ("cmH₂O", "Baseline Pes minus minimum inspiratory Pes", _INSP),
     "dPga": ("cmH₂O", "Maximum inspiratory Pga minus its baseline", _INSP),

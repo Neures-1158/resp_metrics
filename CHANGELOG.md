@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Explain how rating channels such as visual analogue scales are recorded,
+  sampled and calibrated, and describe `vas_s_col` and `vas_a_col` as two
+  generic rating slots.
+
 - Name default review files after the recording stem, the source hash and the
   analysis fingerprint so that different recordings or settings no longer
   share a file. Reviews saved under the earlier name are reported at launch.

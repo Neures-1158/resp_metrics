@@ -95,13 +95,38 @@ for the recorded device and protocol.
 Dash block review shows the mean of per-cycle PetCO2 and the median of
 per-cycle SpO2 medians. Each valid retained cycle contributes one value.
 
-## Visual analogue scales
+## Visual analogue scales and other ratings
 
-Use `vas_s_col` and `vas_a_col` to select the recorded VAS channels. `VAS_S` and
-`VAS_A` are the recorded values at the sample nearest `INSPI`. They preserve
-the source scale and sign. Apply any conversion to a study scale using the
-recording calibration. Missing or nonfinite samples produce `NaN`. Block
-summaries report the number of valid cycles and their arithmetic mean and median.
+A continuous rating can be recorded alongside the respiratory signals. For
+example, the participant moves a slider or potentiometer connected to an
+analogue input of the acquisition system (such as a PowerLab) to rate
+breathlessness on a visual analogue scale. The rating then appears in the
+LabChart file as an ordinary channel, usually in volts or in the units set by
+its LabChart calibration.
+
+The package accepts up to two such rating channels. Select them by name with
+`vas_s_col` and `vas_a_col`. The two slots are independent and can hold any
+pair of ratings, for instance the intensity and the unpleasantness of
+dyspnoea, or a single rating in one slot. Record in your study protocol which
+rating each slot holds, because the outputs keep the generic names.
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `VAS_S` | Value of the `vas_s_col` channel at the sample nearest `INSPI` | Recorded channel unit |
+| `VAS_A` | Value of the `vas_a_col` channel at the sample nearest `INSPI` | Recorded channel unit |
+
+- The value is read once per cycle, at inspiration onset. It reflects the
+  slider position at that moment, not an average over the breath. A rating
+  updated between two breaths appears from the next cycle on.
+- The package keeps the recorded scale and sign. It does not convert volts to
+  millimetres or to a 0–100 score. Calibrate the channel in LabChart before
+  export, for example 0 to 100 mm across the slider travel, or convert the
+  output afterwards using the recording calibration.
+- Missing or nonfinite samples produce `NaN`. Block summaries report the
+  number of valid cycles and their arithmetic mean and median.
+
+Any slowly varying channel sampled at inspiration onset, such as a Borg
+rating entered on the same device, can use these slots in the same way.
 
 ## Respiratory effort
 

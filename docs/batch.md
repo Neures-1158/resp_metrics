@@ -16,7 +16,9 @@ The bundled [recording manifest](../examples/batch/recordings.csv) and
 
 Copy the example manifest and JSON. Set the recording paths in the CSV and
 use the exact LabChart channel names in the JSON. This configuration is an
-example for an export with flow, mouth pressure, PetCO2 and two VAS channels.
+example for an export with flow, mouth pressure, PetCO2 and two visual
+analogue scale channels recorded from a slider. See
+[ratings](metrics.md#visual-analogue-scales-and-other-ratings).
 
 ```json
 {
