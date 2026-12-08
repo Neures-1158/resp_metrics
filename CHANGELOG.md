@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Install the review extra in the README quick start, explain how to open the
+  example notebook, and explain the demo requirement when `--demo` runs from an
+  installed package without the example recordings.
+
 - Explain how rating channels such as visual analogue scales are recorded,
   sampled and calibrated, and describe `vas_s_col` and `vas_a_col` as two
   generic rating slots.

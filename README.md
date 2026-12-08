@@ -30,17 +30,19 @@ clone the repository to get the package and the example recordings.
 git clone https://github.com/Neures-1158/resp_metrics.git
 cd resp_metrics
 uv venv
-uv pip install .
+uv pip install -e ".[review]"
 source .venv/bin/activate
 ```
 
-On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`.
+On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. The
+`review` extra adds the Dash review interface. Without it, `uv pip install -e .`
+provides the Python API and the batch command. Installation fetches the
+[LabChart text parser](https://github.com/Neures-1158/labchart_txt_parser)
+from GitHub, which is why Git is required.
 
 ### Command line
 
-From the repository root, install the checkout with `uv pip install -e ".[review]"`
-to use the review command. To count flagged breaths in the demo directly in the
-terminal, run:
+To count flagged breaths in the demo directly in the terminal, run:
 
 ```bash
 resp-metrics-review --demo pressures --review none
@@ -91,6 +93,8 @@ print(breaths[columns].head(3).round(2).to_string(index=False))
 | 2 | 16.39 | 0.33 | 0.34 | 5.35 |
 | 3 | 17.05 | 0.31 | 0.32 | 5.23 |
 
+To open the example notebook, install Jupyter in the same environment with
+`uv pip install jupyterlab` and run `jupyter lab examples/example_notebook.ipynb`.
 The [example notebook](examples/example_notebook.ipynb) uses one loaded-breathing recording to demonstrate breath-by-breath analysis,
 block summaries, visual review in Dash, and CSV export.
 

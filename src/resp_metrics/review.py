@@ -1266,6 +1266,12 @@ def main():
             "mechanical": "labchart_file.example.txt",
         }
         source = Path(__file__).resolve().parents[2] / "examples" / "data" / files[demo]
+        if not source.exists():
+            parser.error(
+                "The demos read the example recordings of a repository checkout. "
+                "Clone https://github.com/Neures-1158/resp_metrics and install it "
+                "with `uv pip install -e .[review]`, or pass your own recording."
+            )
         options = dict(
             flow_col="flow" if demo == "pressures" else "Flow",
             pressure_col="Pmo" if demo == "pressures" else "Pressure",
