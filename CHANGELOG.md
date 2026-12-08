@@ -96,6 +96,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add a setup screen to the desktop app. It lists the channels stored in the
+  recording with their units, preselects likely channels, shows the most
+  frequent comments for the marker labels, accepts ratings, breathing mode and
+  maximum pressures, loads and saves batch JSON configurations, and lists unit
+  and flow sign warnings before the review opens.
+- Read native recording metadata without exporting samples, and convert only
+  the selected channels of a native recording.
+- Reuse the parsed LabChart file when a review reads the same file twice.
+
 - Add a prototype macOS desktop app. `resp-metrics-desktop` and the bundled
   `resp_metrics.app` open a recording and an optional batch JSON configuration
   from file dialogs and show the cycle review in a native window. The `desktop`

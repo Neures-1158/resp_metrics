@@ -7,18 +7,35 @@ package.
 
 ## Use
 
-1. Open `resp_metrics.app` and choose a recording (`.txt`, or `.adicht`).
-   The app includes the [adichtion](review.md#open-a-native-labchart-recording-experimental)
-   converter for `.adicht` files. Some recordings cannot be read by adichtion
-   1.1.0. Export those to TXT from LabChart.
-2. Choose an analysis configuration in the [batch JSON format](batch.md#configure-your-own-recordings),
-   or cancel to use a channel named `Flow` with the default settings.
-3. Review the cycles as in the [Dash guide](review.md). **Save review** writes the
-   review file to a `reviews` folder next to the recording.
+1. Open `resp_metrics.app` and click **Choose recording…**. Text exports
+   (`.txt`) and native LabChart files (`.adicht`) are accepted. The app
+   includes the [adichtion](review.md#open-a-native-labchart-recording-experimental)
+   converter for native files.
+2. Check the channels. The menus list the channels stored in the file with
+   their units, and the app preselects likely matches such as `flow`, `Pes`
+   or `Pga`. Leave Pdi empty to derive it as `Pga − Pes`. Add a row under
+   **Ratings** for each rating channel, such as a visual analogue scale.
+3. Check the inspiration and expiration labels. The most frequent comments
+   of the file are listed below them.
+4. Set the breathing mode and, for tension-time indices, the measured
+   maximum Pdi or Pga.
+5. Click **Analyse and review**. Unit or flow sign warnings are listed before
+   the review opens. **Save review** writes the review file to a `reviews`
+   folder next to the recording.
 
-Without a configuration, only recordings with a `Flow` channel in a declared
-unit open. Use a JSON file for other channel names, pressures, ratings or
-marker labels.
+**Save configuration…** writes the settings in the
+[batch JSON format](batch.md#configure-your-own-recordings), so that the same
+settings can be reloaded with **Load configuration…** or used by
+`resp-metrics-batch` and `resp-metrics-review --config`. Use **File › Open
+another recording…** to start again.
+
+Pressure channels must be calibrated in cmH₂O in the recording. A native file
+whose pressures are stored in volts, without a LabChart units conversion, is
+rejected with the channel name. Calibrate the channel in LabChart or leave it
+unselected.
+
+Native files are converted with only the selected channels. A 150 MB
+recording with 18 blocks at 10 kHz takes about one minute on a recent Mac.
 
 From a checkout, `resp-metrics-desktop` opens the same window after
 `uv pip install -e ".[desktop]"`, which also installs adichtion on Python 3.11
@@ -34,11 +51,12 @@ packaging/macos/build_app.sh
 ```
 
 The script writes `build/macos/dist/resp_metrics.app` for the architecture of
-the Mac that builds it (about 250 MB). The app is not signed. On first launch,
+the Mac that builds it (about 190 MB). The app is not signed. On first launch,
 right-click it, choose **Open** and confirm.
 
-To check a build without the file dialogs, run it with a preset recording. The
-command prints `SMOKE OK` and closes the window when the review is served.
+To check a build without the window, run it with a preset recording. It applies
+the suggested channels, then the optional configuration, serves the review and
+prints `SMOKE OK` with the number of cycles and warnings.
 
 ```bash
 RESP_METRICS_DESKTOP_SOURCE="$PWD/examples/data/labchart_file_pressures.example.txt" \
@@ -48,7 +66,6 @@ build/macos/dist/resp_metrics.app/Contents/MacOS/resp_metrics
 
 ## Prototype limits
 
-- One recording per launch. Close the window and reopen the app for another.
-- Channels come from the configuration file. There is no channel picker yet.
+- One recording at a time.
 - No batch run from the app. Use `resp-metrics-batch`.
 - Unsigned build for the building Mac's architecture only.

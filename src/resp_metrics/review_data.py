@@ -10,12 +10,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
-from labchart_parser import LabChartFile
 from labchart_parser.exceptions import FileParsingError, NoDataError
 
 from ._adicht import TXT_HELP, export_adicht, validate_adicht
-from ._labchart import decimal_compatible_path
-from .api import compute_from_labchart
+from .api import compute_from_labchart, load_labchart
 from .columns import rating_channels
 from .effort import effort_from_cycles
 from .summary import summarize_cycles
@@ -35,6 +33,24 @@ def cycle_key(block, number):
     return f"{int(block)}:{int(number)}"
 
 
+def _selected_channels(options):
+    """Channel titles an analysis reads, to limit a native export."""
+    keys = (
+        "flow_col",
+        "volume_col",
+        "pressure_col",
+        "pes_col",
+        "pga_col",
+        "pdi_col",
+        "petco2_col",
+        "spo2_col",
+        "vas_s_col",
+        "vas_a_col",
+    )
+    selected = [options[key] for key in keys if options.get(key)]
+    return selected + list((options.get("rating_cols") or {}).values())
+
+
 class ReviewData:
     """Load immutable signals and analysis once, keeping decisions per browser."""
 
@@ -49,9 +65,11 @@ class ReviewData:
         if native:
             with tempfile.TemporaryDirectory(prefix="resp-metrics-") as directory:
                 converted = Path(directory) / "recording.txt"
-                version, records = export_adicht(self.source, converted, adichtion)
+                version, records = export_adicht(
+                    self.source, converted, adichtion, _selected_channels(options)
+                )
                 try:
-                    self.lc = LabChartFile.from_file(converted)
+                    self.lc = load_labchart(converted)
                 except (FileParsingError, NoDataError) as exc:
                     raise ValueError(
                         f"Unable to read the adichtion export. {TXT_HELP}"
@@ -63,8 +81,7 @@ class ReviewData:
                 )
         else:
             self.result = compute_from_labchart(self.source, **options)
-            with decimal_compatible_path(self.source) as parser_path:
-                self.lc = LabChartFile.from_file(parser_path)
+            self.lc = load_labchart(self.source)
         if checksum != _digest(self.source):
             raise ValueError(
                 "The source changed while loading. Open the recording again."

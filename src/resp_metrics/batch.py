@@ -20,7 +20,23 @@ from .review_data import ReviewData
 from .summary import summarize_cycles
 from .templates import average_cycles
 
-__all__ = ["compute_batch", "read_options"]
+__all__ = ["compute_batch", "read_options", "validate_options"]
+
+
+def validate_options(options, origin="Analysis options"):
+    """Check that analysis options are a JSON object of known API keywords."""
+    if not isinstance(options, dict):
+        raise ValueError(f"{origin} must contain a JSON object")
+    if {"output_dir", "output_prefix"} & options.keys():
+        raise ValueError("Analysis options cannot set output_dir or output_prefix")
+    allowed = set(inspect.signature(compute_from_labchart).parameters) - {"path"}
+    unknown = sorted(options.keys() - allowed)
+    if unknown:
+        raise ValueError(
+            f"{origin}: unknown analysis options {unknown}. "
+            f"Use {sorted(allowed - {'output_dir', 'output_prefix'})}"
+        )
+    return options
 
 
 def read_options(path):
@@ -30,18 +46,7 @@ def read_options(path):
         options = json.loads(path.read_text())
     except json.JSONDecodeError as exc:
         raise ValueError(f"{path} is not valid JSON: {exc}") from exc
-    if not isinstance(options, dict):
-        raise ValueError(f"{path} must contain a JSON object")
-    if {"output_dir", "output_prefix"} & options.keys():
-        raise ValueError("Analysis options cannot set output_dir or output_prefix")
-    allowed = set(inspect.signature(compute_from_labchart).parameters) - {"path"}
-    unknown = sorted(options.keys() - allowed)
-    if unknown:
-        raise ValueError(
-            f"{path}: unknown analysis options {unknown}. "
-            f"Use {sorted(allowed - {'output_dir', 'output_prefix'})}"
-        )
-    return options
+    return validate_options(options, str(path))
 
 
 def compute_batch(

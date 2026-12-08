@@ -1,12 +1,13 @@
-"""Desktop launcher: open a recording and review it in a native window.
+"""Desktop app: choose a recording, confirm its channels, review its cycles.
 
-The window shows the same local Dash review as ``resp-metrics-review``. The
-analysis options come from an optional JSON file in the batch format.
+A setup page lists the channels read from the recording header with suggested
+assignments. The confirmed options, in the batch JSON format, open the same
+local Dash review as ``resp-metrics-review`` in the native window.
 """
 
 from __future__ import annotations
 
-import html
+import json
 import os
 import socket
 import threading
@@ -14,15 +15,15 @@ import time
 import urllib.request
 from pathlib import Path
 
-from .batch import read_options
+from ._diagnostics import describe
+from .batch import read_options, validate_options
+from .recording_info import inspect_recording
 from .review import create_app, default_review_file
 from .review_data import ReviewData
 
-__all__ = ["main", "review_path"]
+__all__ = ["Api", "main", "review_path"]
 
-_PAGE = """<!doctype html><meta charset="utf-8">
-<body style="font: 15px -apple-system, sans-serif; margin: 3em; color: #222">
-<h2 style="font-weight: 600">resp_metrics</h2>{}</body>"""
+SETUP_PAGE = Path(__file__).with_name("desktop_assets") / "setup.html"
 
 
 def review_path(data):
@@ -48,94 +49,152 @@ def _wait_for(port, timeout=20.0):
     raise TimeoutError("The review server did not start")
 
 
-def _message(window, text):
-    window.load_html(_PAGE.format(text))
+def _errors_as_messages(method):
+    """Return {"error": text} to the page instead of raising in JavaScript."""
+
+    def wrapper(self, *args):
+        try:
+            return method(self, *args)
+        except Exception as exc:  # Shown on the setup page.
+            return {"error": f"{type(exc).__name__}: {exc}"}
+
+    wrapper.__name__ = method.__name__
+    return wrapper
 
 
-def _choose(window, webview, title, types):
-    chosen = window.create_file_dialog(
-        webview.FileDialog.OPEN, allow_multiple=False, file_types=types
-    )
-    return Path(chosen[0]) if chosen else None
+class Api:
+    """Functions called from the setup page through pywebview."""
 
+    def __init__(self):
+        self._window = None
+        self._source = None
+        self._data = None
+        self._url = None
 
-def _run(window, webview):
-    # RESP_METRICS_DESKTOP_SOURCE and _CONFIG skip the dialogs for smoke tests.
-    preset = os.environ.get("RESP_METRICS_DESKTOP_SOURCE")
-    source = (
-        Path(preset)
-        if preset
-        else _choose(
-            window,
-            webview,
-            "Recording",
-            ("LabChart recordings (*.txt;*.adicht)", "All files (*.*)"),
+    def _dialog(self, kind, types, **kwargs):
+        import webview
+
+        chosen = self._window.create_file_dialog(
+            getattr(webview.FileDialog, kind), file_types=types, **kwargs
         )
-    )
-    if source is None:
-        window.destroy()
-        return
-    _message(
-        window,
-        f"<p>Recording: <b>{html.escape(source.name)}</b></p>"
-        "<p>Choose an analysis configuration (JSON), or cancel to use "
-        "<code>Flow</code> as the flow channel with default settings.</p>",
-    )
-    if preset:
-        config = os.environ.get("RESP_METRICS_DESKTOP_CONFIG")
-        config = Path(config) if config else None
-    else:
-        config = _choose(window, webview, "Configuration", ("JSON (*.json)",))
-    try:
-        options = read_options(config) if config else {}
-        options.setdefault("flow_col", "Flow")
-        _message(window, f"<p>Analysing {html.escape(source.name)}…</p>")
-        data = ReviewData(source, **options)
+        if not chosen:
+            return None
+        return Path(chosen if isinstance(chosen, str) else chosen[0])
+
+    def inspect(self, path):
+        self._source = Path(path)
+        self._data = None
+        return inspect_recording(self._source)
+
+    @_errors_as_messages
+    def choose_recording(self):
+        path = self._dialog(
+            "OPEN", ("LabChart recordings (*.txt;*.adicht)", "All files (*.*)")
+        )
+        return self.inspect(path) if path else False
+
+    @_errors_as_messages
+    def load_config(self):
+        path = self._dialog("OPEN", ("Configuration (*.json)",))
+        return read_options(path) if path else False
+
+    @_errors_as_messages
+    def save_config(self, options):
+        validate_options(options)
+        name = f"{self._source.stem}.json" if self._source else "analysis.json"
+        path = self._dialog("SAVE", ("Configuration (*.json)",), save_filename=name)
+        if path is None:
+            return False
+        path.write_text(json.dumps(options, indent=2) + "\n")
+        return {"path": str(path)}
+
+    @_errors_as_messages
+    def analyse(self, options):
+        if self._source is None:
+            raise ValueError("Choose a recording first")
+        data = ReviewData(self._source, **validate_options(dict(options)))
         if not data.cycles:
             raise ValueError(
                 "No complete cycle was found. Check the marker labels and the "
-                "flow channel in the configuration."
+                "flow channel."
             )
-        app = create_app(data, review_path(data))
-    except Exception as exc:  # Shown to the user instead of a silent failure.
-        if preset:
-            print(f"SMOKE FAILED {type(exc).__name__}: {exc}", flush=True)
-            window.destroy()
-            return
-        _message(
-            window,
-            f"<p style='color:#a00'>{html.escape(f'{type(exc).__name__}: {exc}')}"
-            "</p><p>Close the window and try again.</p>",
-        )
-        return
-    port = _free_port()
-    threading.Thread(
-        target=app.run,
-        kwargs=dict(host="127.0.0.1", port=port, debug=False),
-        daemon=True,
-    ).start()
-    _wait_for(port)
-    window.set_title(f"resp_metrics · {source.name}")
-    window.load_url(f"http://127.0.0.1:{port}/")
-    if preset:
-        for path in ("/", "/_dash-layout", "/assets/review.css", "/assets/review.js"):
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}") as response:
-                assert response.status == 200, path
-        print(f"SMOKE OK {len(data.cycles)} cycles", flush=True)
-        window.destroy()
+        self._data = data
+        return {
+            "cycles": len(data.cycles),
+            "warnings": describe(data.result["analysis"]["diagnostics"]),
+        }
+
+    @_errors_as_messages
+    def open_review(self):
+        if self._data is None:
+            raise ValueError("Analyse the recording first")
+        app = create_app(self._data, review_path(self._data))
+        port = _free_port()
+        threading.Thread(
+            target=app.run,
+            kwargs=dict(host="127.0.0.1", port=port, debug=False),
+            daemon=True,
+        ).start()
+        _wait_for(port)
+        self._url = f"http://127.0.0.1:{port}/"
+        if self._window is not None:
+            self._window.set_title(f"resp_metrics · {self._data.source.name}")
+            self._window.load_url(self._url)
+        return {"url": self._url}
+
+    def show_setup(self):
+        self._data = None
+        self._window.set_title("resp_metrics")
+        self._window.load_html(SETUP_PAGE.read_text(encoding="utf-8"))
+
+
+def smoke(source, config=None):
+    """Run the setup steps without dialogs and check the served review."""
+    api = Api()
+    info = api.inspect(source)
+    options = {**info["guesses"], **(read_options(config) if config else {})}
+    result = api.analyse(options)
+    if "error" in result:
+        raise RuntimeError(result["error"])
+    opened = api.open_review()
+    if "error" in opened:
+        raise RuntimeError(opened["error"])
+    for path in ("", "_dash-layout", "assets/review.css", "assets/review.js"):
+        with urllib.request.urlopen(api._url + path) as response:
+            assert response.status == 200, path
+    return result
 
 
 def main():
-    """Open the desktop review window."""
-    import webview
+    """Open the desktop app, or run a smoke test when a source is preset."""
+    preset = os.environ.get("RESP_METRICS_DESKTOP_SOURCE")
+    if preset:
+        try:
+            result = smoke(preset, os.environ.get("RESP_METRICS_DESKTOP_CONFIG"))
+        except Exception as exc:
+            print(f"SMOKE FAILED {type(exc).__name__}: {exc}", flush=True)
+            raise SystemExit(1) from exc
+        print(
+            f"SMOKE OK {result['cycles']} cycles, {len(result['warnings'])} warnings",
+            flush=True,
+        )
+        return
 
+    import webview
+    from webview.menu import Menu, MenuAction
+
+    api = Api()
     window = webview.create_window(
         "resp_metrics",
-        html=_PAGE.format("<p>Choose a LabChart recording to review.</p>"),
-        width=1400,
-        height=900,
+        html=SETUP_PAGE.read_text(encoding="utf-8"),
+        js_api=api,
+        width=1100,
+        height=860,
+        min_size=(760, 560),
     )
-    webview.start(_run, (window, webview))
+    api._window = window
+    menu = [Menu("File", [MenuAction("Open another recording…", api.show_setup)])]
+    webview.start(menu=menu)
 
 
 if __name__ == "__main__":

@@ -42,8 +42,55 @@ def _converter(executable):
 TXT_HELP = "Export the required channels and comments to TXT in LabChart."
 
 
-def export_adicht(source, target, executable):
-    """Export all records and return the converter version for the review."""
+def adicht_metadata(path):
+    """Read stored channels, units and comments without exporting samples.
+
+    Return None when the adichtion library is not importable here.
+    """
+    if find_spec("adichtion") is None:
+        return None
+    from adichtion import AdichtFile
+
+    with AdichtFile(str(path)) as recording:
+        first = recording.records[0] if recording.records else None
+        channels = [
+            dict(
+                name=channel.title,
+                unit=first.value_label(channel.index) if first else "",
+                number=channel.index + 1,
+            )
+            for channel in recording.channels
+            if recording.has_data(channel.index)
+        ]
+        comments = [
+            comment.text for record in recording.records for comment in record.comments
+        ]
+        return dict(
+            blocks=list(range(1, len(recording.records) + 1)),
+            channels=channels,
+            comments=comments,
+        )
+
+
+def export_adicht(source, target, executable, channels=None):
+    """Export all records and return the converter version for the review.
+
+    ``channels`` limits the export to these titles when the adichtion library
+    can resolve their numbers, which keeps the text export small.
+    """
+    selection = []
+    if channels and executable is None:
+        try:
+            metadata = adicht_metadata(source)
+        except Exception:  # The converter reports unreadable files below.
+            metadata = None
+        if metadata is not None:
+            numbers = {item["name"]: item["number"] for item in metadata["channels"]}
+            if set(channels) <= numbers.keys():
+                selection = [
+                    "--channels",
+                    ",".join(str(numbers[name]) for name in dict.fromkeys(channels)),
+                ]
     prefix, env = _converter(executable)
     try:
         version = subprocess.run(
@@ -59,6 +106,7 @@ def export_adicht(source, target, executable):
                 "--format",
                 "txt",
                 "--all-records",
+                *selection,
             ],
             check=True,
             capture_output=True,
@@ -143,8 +191,10 @@ def validate_adicht(lc, records, options):
             unit = declared[channel].lower().replace(" ", "").replace("₂", "2")
             if expected is not None and unit != expected.lower():
                 raise ValueError(
-                    f"Block {number}: {channel!r} has unit {declared[channel]!r}, "
-                    f"expected {expected}. {TXT_HELP}"
+                    f"Block {number}: {channel!r} is stored in "
+                    f"{declared[channel] or 'no unit'!r}, expected {expected}. "
+                    "Apply a units conversion to this channel in LabChart, "
+                    "or leave it unselected."
                 )
 
     comments = lc.comments

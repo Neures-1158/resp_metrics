@@ -329,6 +329,32 @@ def _process_single_block(
     }
 
 
+_LOADED = {}
+
+
+def load_labchart(path):
+    """Parse a LabChart text export, reusing the last file if it is unchanged.
+
+    Opening a review parses the same file for the analysis and for display.
+    Large native conversions make the second parse costly. The returned
+    object is shared and must not be modified.
+    """
+    path = Path(path)
+    try:
+        stat = path.stat()
+        key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size, LabChartFile)
+    except OSError:
+        key = None
+    if key is not None and _LOADED.get("key") == key:
+        return _LOADED["file"]
+    with decimal_compatible_path(path) as parser_path:
+        lc = LabChartFile.from_file(parser_path)
+    _LOADED.clear()
+    if key is not None:
+        _LOADED.update(key=key, file=lc)
+    return lc
+
+
 def _resolve_ratings(rating_cols, vas_s_col, vas_a_col):
     """Merge rating channels and validate their output names."""
     from .columns import is_reserved
@@ -501,9 +527,7 @@ def compute_from_labchart(
         and ``run_dir`` (published export directory, or None).
         QC tables follow the same single/multi-block structure as metric tables.
     """
-    # Load the file
-    with decimal_compatible_path(path) as parser_path:
-        lc = LabChartFile.from_file(parser_path)
+    lc = load_labchart(path)
 
     if output_dir is not None and output_prefix is None:
         output_prefix = Path(path).stem

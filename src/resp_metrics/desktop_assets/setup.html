@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>resp_metrics</title>
+<style>
+  :root {
+    --ink: #1d2327; --muted: #5f6b73; --line: #d9dee2; --panel: #f6f7f8;
+    --accent: #1f5f8b; --accent-ink: #fff; --warn: #8a5300; --warn-bg: #fff6e5;
+    --error: #a02020; --error-bg: #fdeeee; --ok: #22603a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: var(--ink); background: #fff; }
+  header { padding: 20px 32px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 16px; }
+  header h1 { margin: 0; font-size: 19px; font-weight: 600; }
+  header span { color: var(--muted); }
+  main { padding: 20px 32px 96px; max-width: 980px; }
+  section { margin-bottom: 26px; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--muted); }
+  .file { display: flex; gap: 12px; align-items: center; }
+  .file b { font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 190px minmax(0, 300px) 1fr; gap: 8px 14px; align-items: center; }
+  .grid label { color: var(--ink); }
+  .grid small { color: var(--muted); }
+  select, input[type=text], input[type=number] { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; min-width: 0; }
+  select:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .ratings-row { display: grid; grid-template-columns: 190px minmax(0, 300px) auto; gap: 8px 14px; margin-bottom: 6px; }
+  .ratings-row button { justify-self: start; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 2px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); font-size: 12px; }
+  .check { display: flex; gap: 8px; align-items: center; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 32px; background: #fff; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+  footer .spacer { flex: 1; }
+  #status { margin: 0 0 18px; padding: 10px 12px; border-radius: 6px; display: none; white-space: pre-wrap; }
+  #status.error { display: block; color: var(--error); background: var(--error-bg); }
+  #status.warn { display: block; color: var(--warn); background: var(--warn-bg); }
+  #status.busy { display: block; color: var(--muted); background: var(--panel); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header><h1>resp_metrics</h1><span>Breath-by-breath review of annotated LabChart recordings</span></header>
+<main>
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <section>
+    <h2>Recording</h2>
+    <div class="file">
+      <button id="choose" class="primary">Choose recording…</button>
+      <span id="file">No recording selected. LabChart text exports (.txt) and native files (.adicht) are accepted.</span>
+    </div>
+  </section>
+
+  <div id="form" class="hidden">
+    <section>
+      <h2>Channels</h2>
+      <div class="grid" id="channels"></div>
+    </section>
+
+    <section>
+      <h2>Ratings such as visual analogue scales</h2>
+      <div id="ratings"></div>
+      <button id="add-rating">Add rating</button>
+    </section>
+
+    <section>
+      <h2>Cycle markers</h2>
+      <div class="grid">
+        <label for="insp_label">Inspiration onset</label><input id="insp_label" type="text" list="labels"><small>Comment marking each inspiration</small>
+        <label for="expi_label">Expiration onset</label><input id="expi_label" type="text" list="labels"><small>Comment marking each expiration</small>
+      </div>
+      <datalist id="labels"></datalist>
+      <p class="chips" id="comments"></p>
+    </section>
+
+    <section>
+      <h2>Breathing mode</h2>
+      <div class="grid">
+        <label for="mechanically_ventilated">Mechanical ventilation</label>
+        <span class="check"><input id="mechanically_ventilated" type="checkbox"><small>Adds ventilator mechanics with an airway pressure channel</small></span><span></span>
+        <label for="inspiratory_flow">Inspiratory flow sign</label>
+        <select id="inspiratory_flow">
+          <option value="">Default for the mode</option>
+          <option value="negative">Negative during inspiration</option>
+          <option value="positive">Positive during inspiration</option>
+        </select><small>Spontaneous default is negative, mechanical default is positive</small>
+        <label for="pdi_max">Maximum Pdi (cmH₂O)</label><input id="pdi_max" type="number" min="0" step="any"><small>Measured maximum, needed for TTIdi</small>
+        <label for="pga_max">Maximum Pga (cmH₂O)</label><input id="pga_max" type="number" min="0" step="any"><small>Measured maximum, needed for TTIabd</small>
+      </div>
+    </section>
+  </div>
+</main>
+<footer>
+  <button id="load">Load configuration…</button>
+  <button id="save" disabled>Save configuration…</button>
+  <span class="spacer"></span>
+  <button id="continue" class="hidden">Continue to review</button>
+  <button id="analyse" class="primary" disabled>Analyse and review</button>
+</footer>
+
+<script>
+const CHANNELS = [
+  ["flow_col", "Flow", "Required. Converted to L/s"],
+  ["flow_unit", "Flow unit", "Read from the file when declared"],
+  ["volume_col", "Volume", "Optional, in L. Otherwise integrated from flow"],
+  ["pressure_col", "Airway or mouth pressure", "cmH₂O"],
+  ["pes_col", "Oesophageal pressure (Pes)", "cmH₂O. Enables effort metrics"],
+  ["pga_col", "Gastric pressure (Pga)", "cmH₂O"],
+  ["pdi_col", "Transdiaphragmatic pressure (Pdi)", "Leave empty to derive Pga − Pes"],
+  ["petco2_col", "PetCO₂", "mmHg"],
+  ["spo2_col", "SpO₂", "%"],
+];
+const UNITS = ["", "L/s", "L/min", "mL/s", "mL/min"];
+let recording = null;
+const $ = (id) => document.getElementById(id);
+
+function status(kind, text) {
+  const box = $("status");
+  box.className = kind || "";
+  box.textContent = text || "";
+}
+
+function option(value, label) {
+  const element = document.createElement("option");
+  element.value = value; element.textContent = label;
+  return element;
+}
+
+function channelSelect(id, required) {
+  const select = document.createElement("select");
+  select.id = id;
+  select.append(option("", required ? "Choose a channel" : "None"));
+  for (const channel of recording.channels) {
+    select.append(option(channel.name, channel.unit ? `${channel.name} (${channel.unit})` : channel.name));
+  }
+  return select;
+}
+
+function buildForm(info) {
+  recording = info;
+  $("file").innerHTML = "";
+  const name = document.createElement("b"); name.textContent = info.name;
+  $("file").append(name, ` · ${info.blocks.length} block${info.blocks.length > 1 ? "s" : ""} · ${info.channels.length} channels`);
+  const grid = $("channels"); grid.innerHTML = "";
+  for (const [key, label, help] of CHANNELS) {
+    const caption = document.createElement("label"); caption.htmlFor = key; caption.textContent = label;
+    let field;
+    if (key === "flow_unit") {
+      field = document.createElement("select"); field.id = key;
+      for (const unit of UNITS) field.append(option(unit, unit || "From the file"));
+    } else {
+      field = channelSelect(key, key === "flow_col");
+    }
+    const note = document.createElement("small"); note.textContent = help;
+    grid.append(caption, field, note);
+  }
+  $("ratings").innerHTML = "";
+  const labels = $("labels"); labels.innerHTML = "";
+  const chips = $("comments"); chips.innerHTML = "";
+  for (const item of info.comments) {
+    labels.append(option(item.label, `${item.count}×`));
+    const chip = document.createElement("span"); chip.className = "chip";
+    chip.textContent = `${item.label} × ${item.count}`; chips.append(chip);
+  }
+  apply(info.guesses);
+  $("form").classList.remove("hidden");
+  $("analyse").disabled = false; $("save").disabled = false;
+}
+
+function addRating(name = "", channel = "") {
+  const row = document.createElement("div"); row.className = "ratings-row";
+  const input = document.createElement("input"); input.type = "text"; input.placeholder = "Name, e.g. dyspnea_intensity"; input.value = name;
+  input.setAttribute("aria-label", "Rating name");
+  const select = channelSelect("", false); select.value = channel; select.setAttribute("aria-label", "Rating channel");
+  const remove = document.createElement("button"); remove.textContent = "Remove"; remove.onclick = () => row.remove();
+  row.append(input, select, remove); $("ratings").append(row);
+}
+
+function apply(options) {
+  for (const [key] of CHANNELS) $(key).value = options[key] ?? "";
+  $("insp_label").value = options.insp_label ?? "INSPI";
+  $("expi_label").value = options.expi_label ?? "EXPI";
+  $("mechanically_ventilated").checked = !!options.mechanically_ventilated;
+  $("inspiratory_flow").value = options.inspiratory_flow_positive === undefined || options.inspiratory_flow_positive === null
+    ? "" : options.inspiratory_flow_positive ? "positive" : "negative";
+  $("pdi_max").value = options.pdi_max ?? "";
+  $("pga_max").value = options.pga_max ?? "";
+  $("ratings").innerHTML = "";
+  const ratings = { ...(options.rating_cols || {}) };
+  if (options.vas_s_col) ratings.VAS_S = options.vas_s_col;
+  if (options.vas_a_col) ratings.VAS_A = options.vas_a_col;
+  for (const [name, channel] of Object.entries(ratings)) addRating(name, channel);
+}
+
+function collect() {
+  const options = {};
+  for (const [key] of CHANNELS) if ($(key).value) options[key] = $(key).value;
+  options.insp_label = $("insp_label").value.trim() || "INSPI";
+  options.expi_label = $("expi_label").value.trim() || "EXPI";
+  if ($("mechanically_ventilated").checked) options.mechanically_ventilated = true;
+  if ($("inspiratory_flow").value) options.inspiratory_flow_positive = $("inspiratory_flow").value === "positive";
+  for (const key of ["pdi_max", "pga_max"]) if ($(key).value !== "") options[key] = Number($(key).value);
+  const ratings = {};
+  for (const row of $("ratings").children) {
+    const [input, select] = row.children;
+    if (input.value.trim() && select.value) ratings[input.value.trim()] = select.value;
+  }
+  if (Object.keys(ratings).length) options.rating_cols = ratings;
+  return options;
+}
+
+async function call(method, ...args) {
+  const result = await window.pywebview.api[method](...args);
+  if (result && result.error) { status("error", result.error); return null; }
+  return result;
+}
+
+$("choose").onclick = async () => {
+  status("busy", "Reading the recording…");
+  const info = await call("choose_recording");
+  if (info === null) return;
+  if (!info) { status(); return; }
+  status(); buildForm(info);
+};
+$("add-rating").onclick = () => addRating();
+$("load").onclick = async () => {
+  const options = await call("load_config");
+  if (!options) return;
+  if (!recording) { status("warn", "Choose a recording first, then load the configuration."); return; }
+  apply(options); status("busy", "Configuration loaded.");
+};
+$("save").onclick = async () => {
+  const saved = await call("save_config", collect());
+  if (saved) status("busy", `Configuration saved to ${saved.path}`);
+};
+$("analyse").onclick = async () => {
+  if (!$("flow_col").value) { status("error", "Choose the flow channel."); $("flow_col").focus(); return; }
+  $("analyse").disabled = true; $("continue").classList.add("hidden");
+  status("busy", "Analysing… Native .adicht files are converted first and can take longer.");
+  const result = await call("analyse", collect());
+  $("analyse").disabled = false;
+  if (!result) return;
+  if (result.warnings.length) {
+    status("warn", `${result.cycles} cycles. Check before reviewing:\n• ${result.warnings.join("\n• ")}`);
+    $("continue").classList.remove("hidden");
+  } else {
+    status("busy", `${result.cycles} cycles. Opening the review…`);
+    await call("open_review");
+  }
+};
+$("continue").onclick = () => call("open_review");
+</script>
+</body>
+</html>
