@@ -231,6 +231,31 @@ def test_batch_logs_errors_and_exports_public_data(tmp_path):
     assert again["summary"].empty
 
 
+def test_batch_reports_records_without_complete_cycles(tmp_path):
+    source = DATA / "labchart_file_vs.example.txt"
+    records = pd.DataFrame(
+        dict(source=[str(source)] * 2, participant=["001", "002"], session=["A"] * 2)
+    )
+    override = tmp_path / "options.json"
+    override.write_text(json.dumps(dict(insp_label="I")))
+    records["options_file"] = ["", str(override)]
+    result = compute_batch(
+        records, options=dict(flow_col="Flow"), output_dir=tmp_path / "out"
+    )
+    log = result["log"]
+    assert log["status"].tolist() == ["success", "empty"]
+    assert log["error"].iloc[0] == ""
+    empty = log.iloc[1]
+    assert (empty["n_total"], empty["n_inspi"], empty["n_expi"]) == (0, 0, 11)
+    assert empty["unpaired_expiration"] == 11
+    assert empty["marker_like_comment"] == 12
+    assert empty["error"] == (
+        "No complete cycle: read 0 'I' and 11 'EXPI' markers; "
+        "unpaired_expiration=11, marker_like_comment=12"
+    )
+    assert (result["run_dir"] / empty["run_dir"] / "manifest.json").exists()
+
+
 def test_batch_cli_and_per_record_options(tmp_path, monkeypatch):
     override = tmp_path / "options.json"
     override.write_text(json.dumps(dict(flow_col="flow", pes_col="Pes", pga_col="Pga")))
@@ -332,5 +357,6 @@ def test_empty_recording_schema_produces_zero_summary(tmp_path):
         output_dir=tmp_path / "out",
         template_channels=["Flow"],
     )
-    assert batch["log"].iloc[0]["status"] == "success"
+    assert batch["log"].iloc[0]["status"] == "empty"
+    assert batch["log"].iloc[0]["error"].startswith("No complete cycle: read 0")
     assert batch["summary"].iloc[0]["n_cycles"] == 0

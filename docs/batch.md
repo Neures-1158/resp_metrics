@@ -62,9 +62,14 @@ recording runs include original tables, retained/condition-labelled rows,
 per-condition summaries and optional templates. Their manifests include the
 protocol windows, replayed decisions and template units and resolution.
 
-`batch_log.csv` records success or failure for each row and gives counts of total,
-retained, excluded, assigned and unassigned breaths. A failed record does not
-stop the remaining records. The command exits with status 1 if any record fails.
+`batch_log.csv` records the status of each row (`success`, `empty` or `error`)
+and gives counts of total, retained, excluded, assigned and unassigned breaths.
+It also gives the number of `INSPI` and `EXPI` markers read and the rejection
+counts from cycle quality control. A record that yields no complete cycle, for
+example because `insp_label` does not match the file's comments, is marked
+`empty` and its `error` column names the markers read and the rejection reasons.
+A failed or empty record does not stop the remaining records. The command exits
+with status 1 if any record fails or is empty.
 A condition with no complete retained cycle appears with zero counts and missing
 rates. Retained cycles outside windows remain visible in the retained CSV and
 in the unassigned count. They do not enter a window's summary or template.

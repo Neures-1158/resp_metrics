@@ -18,6 +18,29 @@ from .templates import average_cycles
 
 __all__ = ["compute_batch"]
 
+_QC_COUNTS = (
+    "n_inspi",
+    "n_expi",
+    "missing_expiration",
+    "multiple_expirations",
+    "unpaired_expiration",
+    "incomplete_final_inspiration",
+    "marker_like_comment",
+    "other_comment",
+)
+
+
+def _empty_reason(counts, analysis):
+    """Explain why a record produced no complete cycle."""
+    labels = analysis["parameters"]
+    reasons = ", ".join(f"{key}={counts[key]}" for key in _QC_COUNTS[2:] if counts[key])
+    return (
+        "No complete cycle: read "
+        f"{counts['n_inspi']} {labels['insp_label']!r} and "
+        f"{counts['n_expi']} {labels['expi_label']!r} markers"
+        + (f"; {reasons}" if reasons else "")
+    )
+
 
 def compute_batch(
     records, *, options=None, output_dir, template_channels=(), points_per_phase=101
@@ -29,7 +52,8 @@ def compute_batch(
     analysis options can be overridden by a per-record JSON options_file.
     Windows use block-relative seconds. A supplied review is fingerprint-checked.
     Each record gets its own run and manifest. Errors are logged and processing
-    continues. The returned run_dir contains combined summary.csv and batch_log.csv.
+    continues. A record without complete cycles is logged as ``empty`` with its
+    marker counts and rejection reasons. The returned run_dir contains combined summary.csv and batch_log.csv.
     """
     base = Path.cwd()
     if isinstance(records, (str, Path)):
@@ -192,8 +216,16 @@ def compute_batch(
                     data.source, staging / identity["record_id"], None, tables, analysis
                 )
                 summaries.extend(record_summaries)
+                qc = pd.concat(
+                    [data.result["qc_summary"][block] for block in data.blocks],
+                    ignore_index=True,
+                )
+                counts = {key: int(qc[key].sum()) for key in _QC_COUNTS}
+                log.update(counts)
+                if n_total == 0:
+                    log["error"] = _empty_reason(counts, data.result["analysis"])
                 log.update(
-                    status="success",
+                    status="success" if n_total else "empty",
                     run_dir=str(run.relative_to(staging)),
                     n_total=n_total,
                     n_retained=n_retained,
@@ -244,7 +276,7 @@ def main():
         parser.error(str(exc))
     print(result["run_dir"])
     print(result["log"][["record_id", "status", "error"]].to_string(index=False))
-    if (result["log"]["status"] == "error").any():
+    if result["log"]["status"].isin(["error", "empty"]).any():
         raise SystemExit(1)
 
 

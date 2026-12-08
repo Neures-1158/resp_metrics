@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Mark batch records without any complete cycle as `empty` rather than
+  `success`, log marker counts and rejection reasons for every record, and exit
+  with status 1 when a record is empty.
+
 - Link the runnable CLI example and show how to configure optional gas exchange
   and VAS channels for batch analysis.
 
