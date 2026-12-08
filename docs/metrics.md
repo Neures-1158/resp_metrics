@@ -1,5 +1,10 @@
 # Metric definitions
 
+Period summaries by experimental condition and phase-averaged waveforms are
+described in [Conditions, effort summaries and average cycles](conditions.md).
+The [public numerical references](references.md) give independently computed
+values for the example recordings.
+
 [Project overview](../README.md) · [Worked examples](../examples/example_notebook.ipynb)
 
 ## From markers to analysis windows

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "resp_metrics"
 version = "0.2.0"
-description = "Cycle-by-cycle ventilatory metrics (BF, VT, VE, Ti, Te, Ttot, ...)"
+description = "Auditable breath-by-breath ventilatory, respiratory effort and ventilator metrics from annotated LabChart recordings"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Damien Bachasson", email = "damien.bachasson@gmail.com" }]
@@ -23,7 +23,7 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent"
 ]
-keywords = ["respiration", "ventilation", "physiology", "metrics"]
+keywords = ["respiration", "ventilation", "physiology", "metrics", "oesophageal pressure", "LabChart"]
 
 [project.urls]
 Homepage = "https://github.com/Neures-1158/resp_metrics"

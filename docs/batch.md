@@ -74,6 +74,9 @@ A condition with no complete retained cycle appears with zero counts and missing
 rates. Retained cycles outside windows remain visible in the retained CSV and
 in the unassigned count. They do not enter a window's summary or template.
 
+Windows, condition summaries and templates follow the rules in
+[Conditions, effort summaries and average cycles](conditions.md).
+
 ## Channel unit and flow sign checks
 
 Every analysis checks the units declared in the recording header for the

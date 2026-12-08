@@ -1,5 +1,8 @@
 # Public numerical references
 
+These hand-checked values anchor the public examples. They are recomputed
+independently of the package and compared in the test suite.
+
 Run `python scripts/reference_cycles.py` from the repository root.
 The independent script uses raw tab-separated samples, decimal arithmetic and
 explicit cycle windows. It imports the Python standard library.
@@ -19,6 +22,6 @@ mechanical reference values.
 
 The mechanical recording has no qualifying end-inspiratory plateau. Its
 integration regression additionally checks Ppeak 49.19904 cmH₂O, missing Pplat
-and the presence of the driving-pressure fallback flag. Synthetic plateau
+and `plateau_missing` set on every cycle, so `dP` is missing. Synthetic plateau
 tests cover compliance and resistance. These checks establish numerical
 agreement for specified inputs and definitions.

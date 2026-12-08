@@ -2,10 +2,10 @@
 
 ## Expired ventilation and volume agreement
 
-The ventilatory tables now include `VE_exp = BF × VTe` (L/min),
+The ventilatory tables include `VE_exp = BF × VTe` (L/min),
 `VT_minus_VTe = VT − VTe` (L) and `VTe_VT = VTe / VT` (dimensionless).
 The ratio is missing for non-positive or unavailable VT. Per-breath inspired
-ventilation `VE` retains its existing definition.
+ventilation `VE` is `BF × VT`.
 
 `summarize_cycles` calculates period `VE_exp` as `60 × ΣVTe / ΣTtot`, using the
 same breaths for volume and duration. `n_expired` and `expired_duration_s`
@@ -31,7 +31,7 @@ Work per litre includes `WOB_per_L_n`,
 `WOB_volume_L` and `WOB_volume_duration_s`. Missing measurements are excluded
 from that measure's numerator and denominator together. Empty subsets return
 NaN rates and zero counts. Signed pressure-time integrals are preserved.
-The work estimate retains the assumptions of the existing Pes-based calculation.
+The work estimate keeps the assumptions of the Pes-based calculation in [the metric definitions](metrics.md#respiratory-effort).
 Quality flags are counted. The researcher explicitly selects excluded cycles.
 
 ## Experimental windows

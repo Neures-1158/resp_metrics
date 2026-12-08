@@ -177,7 +177,10 @@ The [example notebook](examples/example_notebook.ipynb) exports cycle, ventilati
 
 For a period summary, calculate breathing frequency and minute ventilation from
 the total time and volume of the included breaths.
-[Aggregation formulas](docs/metrics.md#summarising-a-period)
+[Aggregation formulas](docs/metrics.md#summarising-a-period) ·
+[Conditions and average cycles](docs/conditions.md) ·
+[Numerical references](docs/references.md) ·
+[Migration guide](docs/migration.md)
 
 ## Contribute
 
@@ -192,8 +195,10 @@ The lead maintainer is Damien Bachasson.
 
 ## Cite the software
 
-If you use `resp_metrics` in a publication, cite the software repository and
-report the commit SHA used for the analysis.
+If you use `resp_metrics` in a publication, cite the software with the version
+given in [CITATION.cff](CITATION.cff). For an analysis run from an unreleased
+checkout, also report the commit SHA. Each run's `manifest.json` records the
+versions used.
 
 > Bachasson, D. _resp_metrics [Computer software].
 > [Neures-1158/resp_metrics](https://github.com/Neures-1158/resp_metrics).

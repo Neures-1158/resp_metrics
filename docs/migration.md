@@ -1,4 +1,35 @@
-# Using version 0.2.0
+# Migration guide
+
+Each section lists the changes that can alter results or break existing code
+when upgrading. See the [changelog](../CHANGELOG.md) for the full list.
+
+## Unreleased changes after 0.2.0
+
+### Pressure references at INSPI
+
+The default baseline window is zero. Pressure-based effort metrics, airway
+PTP and ventilator PEEP use the sample nearest INSPI. This can change numerical
+results and which breaths trigger the Pdi quality flag. Existing review JSON
+files fingerprint the original analysis settings. Use a new review file with
+the new defaults and keep the original file as a record of the previous review.
+
+### Ventilator pressure differences
+
+`dP` contains only `Pplat − PEEP` and is missing when the plateau is
+unavailable. Use `Ppeak_minus_PEEP` for the peak pressure difference.
+Replace references to `dP_fallback` with `plateau_missing` when checking which
+cycles have a valid peak and PEEP but no plateau.
+
+### Batch status and channel checks
+
+A batch record without any complete cycle is logged as `empty` instead of
+`success`, and the command exits with status 1. Pressure, PetCO₂, SpO₂ and
+volume channels declared in a unit the package does not convert, such as mmHg
+for a pressure, stop the analysis with an error. Convert those channels in
+LabChart before export. See the
+[channel checks](batch.md#channel-unit-and-flow-sign-checks).
+
+## From 0.1.0 to 0.2.0
 
 Flow units are read separately for each block when omitted. If a header has an
 unknown or empty unit, supply `flow_unit="L/min"` or another supported unit.
@@ -33,19 +64,3 @@ counts. Select rows explicitly before summarising to apply an exclusion policy.
 The work estimate integrates the baseline-referenced Pes drop against inspired
 volume. Changing the flow convention corrects its sign. Chest-wall elastic
 recoil correction still requires additional measurements and methodology.
-
-
-## Pressure references at INSPI
-
-The default baseline window is now zero. Pressure-based effort metrics, airway
-PTP and ventilator PEEP use the sample nearest INSPI. This can change numerical
-results and which breaths trigger the Pdi quality flag. Existing review JSON
-files fingerprint the original analysis settings. Use a new review file with
-the new defaults and keep the original file as a record of the previous review.
-
-## Ventilator pressure differences
-
-`dP` now contains only `Pplat − PEEP` and is missing when the plateau is
-unavailable. Use `Ppeak_minus_PEEP` for the peak pressure difference.
-Replace references to `dP_fallback` with `plateau_missing` when checking which
-cycles have a valid peak and PEEP but no plateau.

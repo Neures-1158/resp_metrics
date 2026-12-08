@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Align pre-commit hooks with the Black, isort and Ruff checks run in CI, check
+  the command-line entry points in the CI build job, and ask for the command,
+  configuration and channel units in bug reports.
+- Document condition windows and average cycles in `docs/conditions.md`, link
+  the numerical references and split the migration guide by version.
+
 - Check declared channel units and the inspiratory flow sign in every analysis.
   Units the package does not convert raise an error, unknown units and an
   inverted flow convention raise a warning, and all results are stored in the
@@ -56,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   breath-by-breath CSV export with cycle review.
 - Document the study folder workflow and generate example CSVs from the notebook.
 
+### Removed
+
+- Remove the unused `labchart_file_negTime.txt` example recording.
+
 ### Fixed
 
 - The review Autoscale button resets X zoom as well as channel amplitudes,
@@ -90,7 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
-## [0.2.0]
+## [0.2.0] - 2026-12-05
 
 ### Added
 
@@ -191,7 +201,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cycle, and the common pitfalls (time offset, BF/VE averaging,
   `pes_artifact`, malformed comments, `dP_fallback`).
 
-## [0.1.0] - 2025-01-XX
+## [0.1.0] - 2025-08-25
 
 ### Added
 

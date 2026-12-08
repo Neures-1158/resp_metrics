@@ -1,29 +1,45 @@
 ---
 name: Bug Report
-about: Report a bug to help us improve
+about: Report a wrong result, an error or a crash
 title: '[BUG] '
 labels: bug
 assignees: ''
 ---
 
 ## Description
-A clear description of the bug.
+What went wrong, and which metric, table or command is affected.
 
-## Steps to Reproduce
-1. ...
-2. ...
-3. ...
+## Command or code
+The exact command (`resp-metrics-batch`, `resp-metrics-review`) or Python call.
 
-## Expected Behavior
-What you expected to happen.
+```bash
 
-## Actual Behavior
-What actually happened.
+```
+
+## Configuration
+The batch JSON or the options passed to `compute_from_labchart`, including
+`insp_label`, `expi_label`, `mechanically_ventilated` and
+`inspiratory_flow_positive` if set.
+
+```json
+
+```
+
+## Channels
+Channel names and the units declared in the LabChart header for flow, volume,
+pressures and any optional channel. Paste the `analysis.diagnostics` section of
+`manifest.json` or the `Settings:` lines printed by `resp-metrics-review` if
+available.
+
+## Expected and actual result
+What you expected, what you obtained, and how you know the expected value.
+
+## Data
+Attach a synthetic or anonymised recording that reproduces the problem. Do not
+attach participant data.
 
 ## Environment
-- OS: [e.g., macOS 14.0, Ubuntu 22.04]
-- Python version: [e.g., 3.11.5]
-- resp_metrics version: [e.g., 0.1.0]
-
-## Additional Context
-Any other relevant information (error messages, screenshots, etc.)
+- OS:
+- Python version:
+- resp_metrics version or commit SHA (`pip show resp_metrics`):
+- labchart_parser version:

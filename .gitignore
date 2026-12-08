@@ -75,4 +75,4 @@ validation_gold-MC/
 
 # Local editor and assistant configuration
 *.code-workspace
-/.claude/skills/
+/.claude/

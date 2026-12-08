@@ -330,11 +330,6 @@ def _process_single_block(
     }
 
 
-def _with_block_column(df: pd.DataFrame | None, block: int) -> pd.DataFrame | None:
-    """Deprecated: use _with_block_columns."""
-    return _with_block_columns(df, block, f"Block {block}")
-
-
 def _with_block_columns(
     df: pd.DataFrame | None, block: int, block_name: str
 ) -> pd.DataFrame | None:
