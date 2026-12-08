@@ -59,7 +59,7 @@ def _free_port():
         return sock.getsockname()[1]
 
 
-def _wait_for(port, timeout=20.0):
+def _wait_for(port, timeout=60.0):
     """Wait until the local review server accepts connections."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
