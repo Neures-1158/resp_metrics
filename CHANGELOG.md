@@ -13,9 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   example notebook, and explain the demo requirement when `--demo` runs from an
   installed package without the example recordings.
 
-- Explain how rating channels such as visual analogue scales are recorded,
-  sampled and calibrated, and describe `vas_s_col` and `vas_a_col` as two
-  generic rating slots.
+- Accept any number of named rating channels, such as visual analogue scales,
+  with `rating_cols={name: channel}` in the API and batch JSON and
+  `--rating NAME=CHANNEL` in the review CLI. Each name becomes an output column
+  summarised with count, mean and median, and described in `columns.csv`.
+  `summarize_cycles` takes the names with `ratings=`. `vas_s_col` and
+  `vas_a_col` are deprecated in favour of `rating_cols`.
+- Explain how rating channels are recorded, sampled and calibrated.
 
 - Name default review files after the recording stem, the source hash and the
   analysis fingerprint so that different recordings or settings no longer

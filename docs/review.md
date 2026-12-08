@@ -57,8 +57,9 @@ each block and any [unit or flow sign warning](batch.md#channel-unit-and-flow-si
 If no complete cycle is found, it stops and reports the markers read and the
 rejection reasons instead of opening an empty review.
 Use `--petco2-col PetCO2` and `--spo2-col SpO2` to include calibrated
-[gas exchange channels](metrics.md#gas-exchange) in cycle review and block summaries. Use `--vas-s-col "VAS S"` and
-`--vas-a-col "VAS A"` for up to two recorded [rating channels, such as VAS](metrics.md#visual-analogue-scales-and-other-ratings).
+[gas exchange channels](metrics.md#gas-exchange) in cycle review and block summaries. Use `--rating NAME=CHANNEL`, for example
+`--rating dyspnea_intensity="VAS S"`, once per recorded [rating channel such as a VAS](metrics.md#visual-analogue-scales-and-other-ratings).
+Ratings appear under **Ratings** in cycle review and block summaries.
 The server binds to `127.0.0.1` with local assets.
 
 ## Open a native LabChart recording (experimental)

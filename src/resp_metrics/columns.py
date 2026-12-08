@@ -11,7 +11,13 @@ import re
 
 import pandas as pd
 
-__all__ = ["column_dictionary", "describe_column", "markdown"]
+__all__ = [
+    "column_dictionary",
+    "describe_column",
+    "is_reserved",
+    "markdown",
+    "rating_channels",
+]
 
 _INSP = "INSPI to EXPI"
 _EXP = "EXPI to next INSPI"
@@ -79,16 +85,6 @@ _CYCLE_METRICS = {
         _EXP,
     ),
     "SpO2": ("%", "Median of finite SpO₂ samples in (0, 100]", _CYCLE),
-    "VAS_S": (
-        "recorded channel unit",
-        "First rating channel (vas_s_col), such as a VAS, scale and sign kept",
-        _AT_INSPI,
-    ),
-    "VAS_A": (
-        "recorded channel unit",
-        "Second rating channel (vas_a_col), scale and sign kept",
-        _AT_INSPI,
-    ),
     "Pes_ee": ("cmH₂O", "Pes reference level, channel offset included", _AT_INSPI),
     "dPes": ("cmH₂O", "Baseline Pes minus minimum inspiratory Pes", _INSP),
     "dPga": ("cmH₂O", "Maximum inspiratory Pga minus its baseline", _INSP),
@@ -260,18 +256,43 @@ _BATCH_LOG = {
     "n_unassigned": ("", "Retained cycles outside every window", ""),
 }
 
-_UNITS = {name: unit for name, (unit, _, _) in _CYCLE_METRICS.items()}
 _SUMMARY_SUFFIX = re.compile(
     r"^(?P<base>.+)_(?P<kind>n|mean|median|per_min|duration_s)$"
 )
 _CYCLE_TABLES = ("cycles", "metrics", "effort", "ventilator", "retained")
 
 
+def rating_channels(parameters):
+    """Return ``{output_name: channel}`` for the ratings of an analysis."""
+    ratings = {}
+    for name, key in (("VAS_S", "vas_s_col"), ("VAS_A", "vas_a_col")):
+        if parameters.get(key) is not None:
+            ratings[name] = parameters[key]
+    ratings.update(parameters.get("rating_cols") or {})
+    return ratings
+
+
+def _rating_entry(channel):
+    return (
+        "recorded channel unit",
+        f"Rating channel {channel!r}, scale and sign kept",
+        _AT_INSPI,
+    )
+
+
+def is_reserved(name):
+    """Whether a rating name would collide with another output column."""
+    return any(
+        describe_column(table, name) is not None
+        for table in (*_CYCLE_TABLES, "qc", "qc_summary", "summary", "batch_log")
+    ) or name in ("Flow", "time_block")
+
+
 def _per_unit(unit):
     return unit.replace(" per cycle", "")
 
 
-def _summary_entry(name):
+def _summary_entry(name, metrics):
     if name in _SUMMARY:
         return _SUMMARY[name]
     if name in _QC_COUNTS:
@@ -279,10 +300,10 @@ def _summary_entry(name):
     if name in ("participant", "session", "record_id", "block", "condition"):
         return ("", "Identifier of the summarised group", "")
     match = _SUMMARY_SUFFIX.match(name)
-    if not match or match["base"] not in _CYCLE_METRICS:
+    if not match or match["base"] not in metrics:
         return None
     base, kind = match["base"], match["kind"]
-    unit = _UNITS[base]
+    unit = metrics[base][0]
     integral = base.startswith("PTP") or base == "WOB"
     if kind == "n":
         valid = "finite value and positive Ttot" if integral else "finite value"
@@ -301,10 +322,16 @@ def _summary_entry(name):
     return (unit, f"{statistic} of finite per-cycle {base}", "Selected cycles")
 
 
-def describe_column(table, name):
-    """Return (unit, definition, window, aggregation) or None if undocumented."""
+def describe_column(table, name, ratings=None):
+    """Return (unit, definition, window, aggregation) or None if undocumented.
+
+    ``ratings`` maps rating output names to their recorded channels.
+    """
+    metrics = dict(_CYCLE_METRICS)
+    for rating, channel in (ratings or {}).items():
+        metrics.setdefault(rating, _rating_entry(channel))
     if table in _CYCLE_TABLES:
-        entry = _IDENTIFIERS.get(name) or _CYCLE_METRICS.get(name)
+        entry = _IDENTIFIERS.get(name) or metrics.get(name)
         aggregation = "" if name in _IDENTIFIERS else _PER_CYCLE
     elif table == "qc":
         entry = _IDENTIFIERS.get(name) or _QC.get(name)
@@ -315,7 +342,7 @@ def describe_column(table, name):
         )
         aggregation = "Count per block" if name in _QC_COUNTS else ""
     elif table == "summary":
-        entry = _IDENTIFIERS.get(name) or _summary_entry(name)
+        entry = _IDENTIFIERS.get(name) or _summary_entry(name, metrics)
         aggregation = "Selected cycles of the block or condition"
     elif table == "template":
         entry = _TEMPLATE.get(name)
@@ -334,12 +361,12 @@ def describe_column(table, name):
     return (*entry, aggregation)
 
 
-def column_dictionary(tables):
+def column_dictionary(tables, ratings=None):
     """Describe the columns of ``{table: columns}``. Raise for undocumented ones."""
     rows, missing = [], []
     for table, columns in tables.items():
         for name in columns:
-            entry = describe_column(table, name)
+            entry = describe_column(table, name, ratings)
             if entry is None:
                 missing.append(f"{table}.{name}")
                 continue
@@ -396,6 +423,17 @@ def markdown():
         (
             "Per-cycle metrics (metrics, effort, ventilator, retained)",
             _CYCLE_METRICS,
+            "Definition",
+        ),
+        (
+            "Ratings (metrics, retained)",
+            {
+                "<rating name>": (
+                    "recorded channel unit",
+                    "Value of the channel given in rating_cols, scale and sign kept",
+                    _AT_INSPI,
+                )
+            },
             "Definition",
         ),
         ("Annotation events (qc)", _QC, "Definition"),

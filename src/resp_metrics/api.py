@@ -18,6 +18,7 @@ Workflow:
 from __future__ import annotations
 
 import os
+import re
 import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -109,8 +110,7 @@ def _process_single_block(
     pdi_col: str | None,
     petco2_col: str | None,
     spo2_col: str | None,
-    vas_s_col: str | None,
-    vas_a_col: str | None,
+    ratings: dict[str, str],
     pdi_max: float | None,
     pga_max: float | None,
     mechanically_ventilated: bool,
@@ -143,8 +143,8 @@ def _process_single_block(
         Name of the transdiaphragmatic pressure column.
     petco2_col, spo2_col : str or None
         Optional recorded gas exchange channels.
-    vas_s_col, vas_a_col : str or None
-        Optional recorded rating channels, such as VAS.
+    ratings : dict
+        Output column name to recorded rating channel, such as a VAS.
     pdi_max : float or None
         Maximal transdiaphragmatic pressure (cmH2O) used to normalise TTIdi.
     pga_max : float or None
@@ -307,13 +307,12 @@ def _process_single_block(
             )
         )
 
-    if vas_s_col is not None or vas_a_col is not None:
+    if ratings:
         time = df_block["time_block"].to_numpy()
         indices = [nearest_idx(time, onset) for onset in vent["t_inspi"]]
-        for metric, channel in (("VAS_S", vas_s_col), ("VAS_A", vas_a_col)):
-            if channel is not None:
-                samples = df_block[channel].to_numpy(dtype=float)[indices]
-                vent[metric] = np.where(np.isfinite(samples), samples, np.nan)
+        for metric, channel in ratings.items():
+            samples = df_block[channel].to_numpy(dtype=float)[indices]
+            vent[metric] = np.where(np.isfinite(samples), samples, np.nan)
 
     for flag in ("pes_artifact", "plateau_missing"):
         if flag in vent:
@@ -328,6 +327,38 @@ def _process_single_block(
         "ventilator": ventmech,
         "effort": venteff,
     }
+
+
+def _resolve_ratings(rating_cols, vas_s_col, vas_a_col):
+    """Merge rating channels and validate their output names."""
+    from .columns import is_reserved
+
+    ratings = {}
+    for name, channel in (("VAS_S", vas_s_col), ("VAS_A", vas_a_col)):
+        if channel is not None:
+            warnings.warn(
+                "vas_s_col and vas_a_col are deprecated; use "
+                f'rating_cols={{"{name}": {channel!r}}}',
+                DeprecationWarning,
+                stacklevel=3,
+            )
+            ratings[name] = channel
+    if rating_cols is not None and not isinstance(rating_cols, dict):
+        raise ValueError("rating_cols must map output names to channel names")
+    for name, channel in (rating_cols or {}).items():
+        if not isinstance(name, str) or not re.fullmatch(
+            r"[A-Za-z][A-Za-z0-9_]*", name
+        ):
+            raise ValueError(
+                f"Rating name {name!r} must start with a letter and contain only "
+                "letters, digits and underscores"
+            )
+        if not isinstance(channel, str) or not channel:
+            raise ValueError(f"Rating {name!r} needs a channel name")
+        if name in ratings or is_reserved(name):
+            raise ValueError(f"Rating name {name!r} is already an output column")
+        ratings[name] = channel
+    return ratings
 
 
 def _with_block_columns(
@@ -361,6 +392,7 @@ def compute_from_labchart(
     pdi_col: str | None = None,
     petco2_col: str | None = None,
     spo2_col: str | None = None,
+    rating_cols: dict[str, str] | None = None,
     vas_s_col: str | None = None,
     vas_a_col: str | None = None,
     pdi_max: float | None = None,
@@ -412,10 +444,13 @@ def compute_from_labchart(
     spo2_col : str or None, default None
         Recorded SpO2 channel in percent. Take the median of samples in
         (0, 100] over each complete cycle.
+    rating_cols : dict or None, default None
+        Recorded rating channels, such as visual analogue scales entered with
+        a slider, as ``{output_name: channel}``. Each output column holds the
+        sample nearest INSPI in the original scale and sign. Names must be
+        identifiers that do not collide with another output column.
     vas_s_col, vas_a_col : str or None, default None
-        Up to two recorded rating channels, such as visual analogue scales
-        entered with a slider. Take the sample nearest INSPI in the
-        original recording units.
+        Deprecated. Equivalent to ``rating_cols={"VAS_S": ..., "VAS_A": ...}``.
     pdi_max : float or None, default None
         Maximal transdiaphragmatic pressure (cmH2O) measured during a maximal
         manoeuvre. Required to normalise TTIdi; otherwise TTIdi is NaN.
@@ -484,6 +519,7 @@ def compute_from_labchart(
         or any(n not in lc.blocks for n in selected)
     ):
         raise ValueError(f"Select distinct available blocks: {lc.blocks}")
+    ratings = _resolve_ratings(rating_cols, vas_s_col, vas_a_col)
     resolved = {}
     unit_details = {}
     unit_checks = []
@@ -507,8 +543,7 @@ def compute_from_labchart(
             pdi_col,
             petco2_col,
             spo2_col,
-            vas_s_col,
-            vas_a_col,
+            *ratings.values(),
         ):
             if channel is not None and channel not in frame.columns:
                 raise ValueError(
@@ -568,8 +603,7 @@ def compute_from_labchart(
             pdi_col=pdi_col,
             petco2_col=petco2_col,
             spo2_col=spo2_col,
-            vas_s_col=vas_s_col,
-            vas_a_col=vas_a_col,
+            ratings=ratings,
             pdi_max=pdi_max,
             pga_max=pga_max,
             mechanically_ventilated=mechanically_ventilated,
@@ -647,6 +681,8 @@ def compute_from_labchart(
         parameters["vas_s_col"] = vas_s_col
     if vas_a_col is not None:
         parameters["vas_a_col"] = vas_a_col
+    if rating_cols:
+        parameters["rating_cols"] = dict(rating_cols)
     if inspiratory_flow_positive is not None:
         parameters["inspiratory_flow_positive"] = inspiratory_flow_positive
     result["analysis"] = dict(

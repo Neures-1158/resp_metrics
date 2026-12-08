@@ -16,6 +16,7 @@ from labchart_parser.exceptions import FileParsingError, NoDataError
 from ._adicht import TXT_HELP, export_adicht, validate_adicht
 from ._labchart import decimal_compatible_path
 from .api import compute_from_labchart
+from .columns import rating_channels
 from .effort import effort_from_cycles
 from .summary import summarize_cycles
 from .utils import convert_flow_unit
@@ -81,6 +82,7 @@ class ReviewData:
             if not isinstance(self.result[key], dict):
                 self.result[key] = {self.blocks[0]: self.result[key]}
         self.parameters = self.result["analysis"]["parameters"]
+        self.ratings = list(rating_channels(self.parameters))
         self.frames, self.details, self.channels = {}, {}, {}
         self.cycles = {}
         for block in self.blocks:
@@ -233,12 +235,12 @@ class ReviewData:
         """Compare all and retained breaths using the package summary function."""
         return pd.concat(
             [
-                summarize_cycles(self.result["ventilatory"][block]).assign(
-                    selection="All cycles"
-                ),
-                summarize_cycles(self.selected(block, decisions)).assign(
-                    selection="Retained cycles"
-                ),
+                summarize_cycles(
+                    self.result["ventilatory"][block], ratings=self.ratings
+                ).assign(selection="All cycles"),
+                summarize_cycles(
+                    self.selected(block, decisions), ratings=self.ratings
+                ).assign(selection="Retained cycles"),
             ],
             ignore_index=True,
         )

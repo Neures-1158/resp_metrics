@@ -27,6 +27,15 @@ Without `--review-file`, the review CLI saves to
 review saved under the earlier `<source-stem>.review.json` name is not opened
 automatically. The command reports it, and `--review-file` opens it.
 
+### Rating channels
+
+`vas_s_col` and `vas_a_col` still work but raise a `DeprecationWarning`. Replace
+them with `rating_cols`, for example
+`"rating_cols": {"VAS_S": "VAS S", "VAS_A": "VAS A"}` to keep the existing
+column names, or choose descriptive names. The analysis settings then differ,
+so a review saved with the old options needs a new review file. In the review
+CLI, replace `--vas-s-col` with `--rating VAS_S=CHANNEL`.
+
 ### Batch status and channel checks
 
 A batch record without any complete cycle is logged as `empty` instead of

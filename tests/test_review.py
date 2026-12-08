@@ -580,6 +580,58 @@ def test_review_cli_default_paths_separate_sources_and_settings(
     )
 
 
+def test_review_shows_named_ratings_from_config_and_cli(monkeypatch, tmp_path, capsys):
+    from .test_workflows import RATINGS
+
+    source = tmp_path / "ratings.txt"
+    source.write_text(RATINGS)
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps(dict(flow_col="Flow", rating_cols=dict(intensity="VAS S")))
+    )
+    created = []
+    monkeypatch.setattr(
+        "resp_metrics.review.create_app",
+        lambda data, review_file, **_: created.append(data)
+        or SimpleNamespace(run=lambda **_: None),
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "resp-metrics-review",
+            str(source),
+            "--config",
+            str(config),
+            "--rating",
+            "unpleasantness=VAS A",
+            "--review-file",
+            str(tmp_path / "review.json"),
+        ],
+    )
+    main()
+    (data,) = created
+    assert data.ratings == ["intensity", "unpleasantness"]
+    assert "rating_cols={'intensity': 'VAS S', 'unpleasantness': 'VAS A'}" in (
+        capsys.readouterr().out
+    )
+    app = create_app(data, tmp_path / "review.json")
+    state = data.load(tmp_path / "review.json")
+    summary = invoke(
+        app,
+        "summary.children",
+        [("review-state", "data", state), ("block", "value", 1)],
+    )
+    text = json.dumps(summary)
+    assert "Ratings" in text and "intensity_mean" in text
+    assert "unpleasantness_mean" in text
+    monkeypatch.setattr(
+        "sys.argv", ["resp-metrics-review", str(source), "--rating", "broken"]
+    )
+    with pytest.raises(SystemExit):
+        main()
+    assert "--rating expects NAME=CHANNEL" in capsys.readouterr().err
+
+
 def test_review_cli_rejects_unknown_configuration_keys(monkeypatch, tmp_path, capsys):
     config = tmp_path / "config.json"
     config.write_text(json.dumps(dict(flow_column="Flow")))

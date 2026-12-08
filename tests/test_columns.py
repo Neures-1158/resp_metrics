@@ -92,8 +92,7 @@ def test_optional_channels_and_batch_outputs_are_documented(tmp_path):
         flow_col="Flow",
         petco2_col="CO2",
         spo2_col="Sat",
-        vas_s_col="VS",
-        vas_a_col="VA",
+        rating_cols=dict(breathlessness="VS", borg="VA"),
     )
     records = pd.DataFrame(
         [
@@ -123,7 +122,9 @@ def test_optional_channels_and_batch_outputs_are_documented(tmp_path):
     assert (result["log"]["status"] == "success").all(), result["log"]["error"]
     root = pd.read_csv(result["run_dir"] / "columns.csv")
     assert set(root["table"]) == {"summary", "batch_log"}
-    assert {"PetCO2_mean", "SpO2_median", "VAS_S_n"} <= set(root["column"])
+    assert {"PetCO2_mean", "SpO2_median", "breathlessness_n", "borg_median"} <= set(
+        root["column"]
+    )
     for run in result["log"]["run_dir"]:
         _documented(result["run_dir"] / run)
 

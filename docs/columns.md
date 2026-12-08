@@ -87,8 +87,6 @@ The tables below are generated from `resp_metrics.columns`. Run
 | `Pmo_mean` | cmH₂O | Arithmetic mean of recorded mouth pressure | INSPI to EXPI |
 | `PetCO2` | mmHg | Maximum finite nonnegative PetCO₂ sample, no plateau or delay correction | EXPI to next INSPI |
 | `SpO2` | % | Median of finite SpO₂ samples in (0, 100] | INSPI to next INSPI |
-| `VAS_S` | recorded channel unit | First rating channel (vas_s_col), such as a VAS, scale and sign kept | Sample nearest INSPI |
-| `VAS_A` | recorded channel unit | Second rating channel (vas_a_col), scale and sign kept | Sample nearest INSPI |
 | `Pes_ee` | cmH₂O | Pes reference level, channel offset included | Sample nearest INSPI |
 | `dPes` | cmH₂O | Baseline Pes minus minimum inspiratory Pes | INSPI to EXPI |
 | `dPga` | cmH₂O | Maximum inspiratory Pga minus its baseline | INSPI to EXPI |
@@ -118,14 +116,11 @@ The tables below are generated from `resp_metrics.columns`. Run
 | `condition_start` | s | Start of the condition window from the block start |  |
 | `time_in_condition` | s | t_inspi minus condition_start |  |
 
-### Annotation events (qc)
+### Ratings (metrics, retained)
 
 | Column | Unit | Definition | Window |
 | --- | --- | --- | --- |
-| `time_block` | s | Comment time from the block start |  |
-| `Time` | s | Comment time as exported by LabChart |  |
-| `Comment` |  | Raw LabChart comment text |  |
-| `event` |  | Annotation check result for this comment |  |
+| `<rating name>` | recorded channel unit | Value of the channel given in rating_cols, scale and sign kept | Sample nearest INSPI |
 
 ### Marker counts (qc_summary, batch_log, summary)
 
@@ -143,6 +138,15 @@ The tables below are generated from `resp_metrics.columns`. Run
 | `pes_artifact_count` |  | Cycles with pes_artifact set |  |
 | `plateau_missing_count` |  | Cycles with plateau_missing set |  |
 | `n_metrics` |  | Rows in the metrics table |  |
+
+### Annotation events (qc)
+
+| Column | Unit | Definition | Window |
+| --- | --- | --- | --- |
+| `time_block` | s | Comment time from the block start |  |
+| `Time` | s | Comment time as exported by LabChart |  |
+| `Comment` |  | Raw LabChart comment text |  |
+| `event` |  | Annotation check result for this comment |  |
 
 ### Period summaries (summary)
 

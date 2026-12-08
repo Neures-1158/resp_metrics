@@ -106,9 +106,9 @@ block summaries, visual review in Dash, and CSV export.
   pressure–time product.
 - **Gas exchange.** Select recorded PetCO2 and SpO2 channels to report values
   per breath and in block summaries. [Definitions](docs/metrics.md#gas-exchange)
-- **Ratings.** Read up to two rating channels, such as visual analogue scales
-  entered on a slider connected to the acquisition system, at each inspiration
-  onset. [How ratings are sampled](docs/metrics.md#visual-analogue-scales-and-other-ratings)
+- **Ratings.** Read any number of named rating channels, such as visual
+  analogue scales entered on a slider connected to the acquisition system, at
+  each inspiration onset. [How ratings are sampled](docs/metrics.md#visual-analogue-scales-and-other-ratings)
 - **Respiratory effort.** Oesophageal, gastric, and transdiaphragmatic pressures
   support pressure swings, pressure–time products, and diaphragm and abdominal
   tension–time indices. Oesophageal pressure and flow support a work-of-breathing

@@ -12,8 +12,6 @@ _DESCRIPTIVE = (
     "VT_Ti",
     "PetCO2",
     "SpO2",
-    "VAS_S",
-    "VAS_A",
     "dPes",
     "dPga",
     "dPga_corr",
@@ -29,17 +27,21 @@ _DESCRIPTIVE = (
 _INTEGRALS = ("PTPes", "PTPga", "PTPga_corr", "PTPdi", "PTPga_exp", "WOB")
 
 
-def summarize_cycles(breaths, by=None):
+def summarize_cycles(breaths, by=None, ratings=()):
     """Summarize supplied rows, optionally grouped by a column or columns.
 
     Rates use the summed valid cycle durations. Each effort rate reports its
     own valid count and covered duration. WOB_per_L is total work estimate / total
     inspired volume on the same valid, positive-volume breaths. Quality flags
     remain advisory and all signed pressure-time integrals are retained.
+    ``ratings`` lists rating columns, such as the keys of ``rating_cols``, to
+    summarise with count, mean and median. ``VAS_S`` and ``VAS_A`` are
+    included when present.
     """
+    descriptive = (*_DESCRIPTIVE, "VAS_S", "VAS_A", *ratings)
     numeric = {
         column: float
-        for column in ("Ttot", *_DESCRIPTIVE, *_INTEGRALS)
+        for column in ("Ttot", *descriptive, *_INTEGRALS)
         if column in breaths
     }
     breaths = breaths.astype(numeric)
@@ -74,7 +76,7 @@ def summarize_cycles(breaths, by=None):
                     else np.nan
                 ),
             )
-        for column in _DESCRIPTIVE:
+        for column in dict.fromkeys(descriptive):
             if column in frame:
                 valid = frame.loc[np.isfinite(frame[column]), column]
                 row.update(

@@ -74,6 +74,9 @@ def validate_adicht(lc, records, options):
     channels = {
         key: options[key] for key in channel_units if options.get(key) is not None
     }
+    for name, channel in (options.get("rating_cols") or {}).items():
+        channel_units[f"rating {name}"] = None
+        channels[f"rating {name}"] = channel
     labels = {
         options.get("insp_label", "INSPI").strip().upper(),
         options.get("expi_label", "EXPI").strip().upper(),

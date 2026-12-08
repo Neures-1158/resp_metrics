@@ -284,6 +284,61 @@ def test_optional_gas_exchange_channels(tmp_path):
         compute_from_labchart(recording, flow_col="Flow", spo2_col="missing")
 
 
+RATINGS = (
+    "Interval=\t0.5 s\nTimeFormat=\tStartOfBlock\n"
+    "ChannelTitle=\tFlow\tVAS S\tVAS A\nUnitName=\tL/s\t\t\n"
+    "0\t-1\t-0.01\t0\t#* INSPI\n"
+    "0.5\t-1\t4\t2\n"
+    "1\t1\t3\t6\t#* EXPI\n"
+    "1.5\t1\t4\t9\n"
+    "2\t-1\t2.75\t*\t#* INSPI\n"
+    "2.5\t-1\t5\t2\n"
+    "3\t1\t7\t5\t#* EXPI\n"
+    "4\t0\t8\t8\t#* INSPI\n"
+)
+
+
+def test_ratings_use_inspiration_sample_in_recorded_scale(tmp_path):
+    recording = tmp_path / "ratings.txt"
+    recording.write_text(RATINGS)
+    ratings = dict(dyspnea_intensity="VAS S", unpleasantness="VAS A", again="VAS S")
+    result = compute_from_labchart(
+        recording, flow_col="Flow", rating_cols=ratings, output_dir=tmp_path / "out"
+    )
+    breaths = result["ventilatory"]
+    np.testing.assert_allclose(breaths["dyspnea_intensity"], [-0.01, 2.75])
+    np.testing.assert_allclose(breaths["again"], [-0.01, 2.75])
+    np.testing.assert_allclose(breaths["unpleasantness"], [0, np.nan])
+    assert result["analysis"]["parameters"]["rating_cols"] == ratings
+    summary = summarize_cycles(breaths, ratings=list(ratings)).iloc[0]
+    assert summary["dyspnea_intensity_mean"] == pytest.approx(1.37)
+    assert summary["unpleasantness_n"] == 1
+    assert "dyspnea_intensity_mean" not in summarize_cycles(breaths)
+    dictionary = pd.read_csv(Path(result["run_dir"]) / "columns.csv")
+    row = dictionary.query('column == "unpleasantness"').iloc[0]
+    assert row["definition"] == "Rating channel 'VAS A', scale and sign kept"
+    assert row["window"] == "Sample nearest INSPI"
+
+
+@pytest.mark.parametrize(
+    "ratings, match",
+    [
+        ({"dPes": "VAS S"}, "already an output column"),
+        ({"VT_mean": "VAS S"}, "already an output column"),
+        ({"1st": "VAS S"}, "must start with a letter"),
+        ({"with space": "VAS S"}, "must start with a letter"),
+        ({"ok": ""}, "needs a channel name"),
+        ({"ok": "missing"}, "missing channel 'missing'"),
+        (["VAS S"], "must map output names"),
+    ],
+)
+def test_rating_names_and_channels_are_validated(tmp_path, ratings, match):
+    recording = tmp_path / "ratings.txt"
+    recording.write_text(RATINGS)
+    with pytest.raises(ValueError, match=match):
+        compute_from_labchart(recording, flow_col="Flow", rating_cols=ratings)
+
+
 def test_vas_uses_inspiration_sample_in_recorded_scale(tmp_path):
     recording = tmp_path / "perception.txt"
     recording.write_text(
@@ -298,9 +353,11 @@ def test_vas_uses_inspiration_sample_in_recorded_scale(tmp_path):
         "3\t1\t7\t5\t#* EXPI\n"
         "4\t0\t8\t8\t#* INSPI\n"
     )
-    result = compute_from_labchart(
-        recording, flow_col="Flow", vas_s_col="VAS S", vas_a_col="VAS A"
-    )
+    with pytest.warns(DeprecationWarning, match="rating_cols"):
+        result = compute_from_labchart(
+            recording, flow_col="Flow", vas_s_col="VAS S", vas_a_col="VAS A"
+        )
+    assert "rating_cols" not in result["analysis"]["parameters"]
     breaths = result["ventilatory"]
     np.testing.assert_allclose(breaths["VAS_S"], [-0.01, 2.75])
     np.testing.assert_allclose(breaths["VAS_A"], [0, np.nan])

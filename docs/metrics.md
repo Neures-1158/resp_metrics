@@ -104,16 +104,26 @@ breathlessness on a visual analogue scale. The rating then appears in the
 LabChart file as an ordinary channel, usually in volts or in the units set by
 its LabChart calibration.
 
-The package accepts up to two such rating channels. Select them by name with
-`vas_s_col` and `vas_a_col`. The two slots are independent and can hold any
-pair of ratings, for instance the intensity and the unpleasantness of
-dyspnoea, or a single rating in one slot. Record in your study protocol which
-rating each slot holds, because the outputs keep the generic names.
+Name each rating and give its channel with `rating_cols`. Each name becomes
+an output column, so the tables say what was rated. There is no limit on the
+number of ratings.
+
+```python
+result = compute_from_labchart(
+    "session01.txt",
+    flow_col="Flow",
+    rating_cols={"dyspnea_intensity": "VAS S", "dyspnea_unpleasantness": "VAS A"},
+)
+```
 
 | Output | Definition | Unit |
 | --- | --- | --- |
-| `VAS_S` | Value of the `vas_s_col` channel at the sample nearest `INSPI` | Recorded channel unit |
-| `VAS_A` | Value of the `vas_a_col` channel at the sample nearest `INSPI` | Recorded channel unit |
+| `<rating name>` | Value of the rating channel at the sample nearest `INSPI` | Recorded channel unit |
+
+Names must start with a letter, contain only letters, digits and underscores,
+and differ from the other output columns such as `VT` or `dPes`. The batch
+JSON accepts the same `"rating_cols"` object, and the review command takes
+`--rating dyspnea_intensity="VAS S"`, repeated for each rating.
 
 - The value is read once per cycle, at inspiration onset. It reflects the
   slider position at that moment, not an average over the breath. A rating
@@ -122,11 +132,15 @@ rating each slot holds, because the outputs keep the generic names.
   millimetres or to a 0–100 score. Calibrate the channel in LabChart before
   export, for example 0 to 100 mm across the slider travel, or convert the
   output afterwards using the recording calibration.
-- Missing or nonfinite samples produce `NaN`. Block summaries report the
-  number of valid cycles and their arithmetic mean and median.
+- Missing or nonfinite samples produce `NaN`. Block summaries report
+  `<name>_n`, `<name>_mean` and `<name>_median` over the valid cycles. When
+  calling `summarize_cycles` directly, pass the names with
+  `ratings=list(rating_cols)`.
+- Any slowly varying channel read at inspiration onset, such as a Borg rating
+  entered on the same device, can be declared the same way.
 
-Any slowly varying channel sampled at inspiration onset, such as a Borg
-rating entered on the same device, can use these slots in the same way.
+`vas_s_col` and `vas_a_col` remain accepted for existing configurations. They
+are deprecated and equivalent to `rating_cols={"VAS_S": ..., "VAS_A": ...}`.
 
 ## Respiratory effort
 

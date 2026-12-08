@@ -9,7 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 from uuid import uuid4
 
-from .columns import column_dictionary
+from .columns import column_dictionary, rating_channels
 
 
 def save_run(source, output_dir, prefix, results, analysis):
@@ -36,7 +36,10 @@ def save_run(source, output_dir, prefix, results, analysis):
                     table.to_csv(staging / filename, index=False)
                     files.append(filename)
                     exported.setdefault(label, {}).update(dict.fromkeys(table.columns))
-        column_dictionary(exported).to_csv(staging / "columns.csv", index=False)
+        ratings = rating_channels(analysis.get("parameters", {}))
+        column_dictionary(exported, ratings).to_csv(
+            staging / "columns.csv", index=False
+        )
         files.append("columns.csv")
         manifest = dict(
             schema_version=1,

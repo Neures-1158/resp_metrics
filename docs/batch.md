@@ -17,8 +17,8 @@ The bundled [recording manifest](../examples/batch/recordings.csv) and
 Copy the example manifest and JSON. Set the recording paths in the CSV and
 use the exact LabChart channel names in the JSON. This configuration is an
 example for an export with flow, mouth pressure, PetCO2 and two visual
-analogue scale channels recorded from a slider. See
-[ratings](metrics.md#visual-analogue-scales-and-other-ratings).
+analogue scale channels recorded from a slider. `rating_cols` names each
+rating in the outputs. See [ratings](metrics.md#visual-analogue-scales-and-other-ratings).
 
 ```json
 {
@@ -28,8 +28,10 @@ analogue scale channels recorded from a slider. See
   "insp_label": "INSP",
   "expi_label": "EXPI",
   "petco2_col": "PetCO2",
-  "vas_s_col": "VAS S",
-  "vas_a_col": "VAS A"
+  "rating_cols": {
+    "dyspnea_intensity": "VAS S",
+    "dyspnea_unpleasantness": "VAS A"
+  }
 }
 ```
 

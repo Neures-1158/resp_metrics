@@ -67,8 +67,6 @@ _METRICS = {
     "Ttot": ("Cycle duration", "s"),
     "PetCO2": ("Maximum recorded PetCO₂ from EXPI to the next INSPI", "mmHg"),
     "SpO2": ("Median valid oxygen saturation during the cycle", "%"),
-    "VAS_S": ("Recorded VAS S value nearest INSPI, in the original scale", ""),
-    "VAS_A": ("Recorded VAS A value nearest INSPI, in the original scale", ""),
     "PIF": ("Peak inspiratory flow", "L/s"),
     "PEF": ("Peak expiratory flow", "L/s"),
     "dPes": (
@@ -134,11 +132,18 @@ _RATE_SUPPORT = {
 _PTP_HELP = "Each PTP rate and its mean per cycle use the same valid cycles."
 
 
-def _metric_groups():
+def _metric_info(key):
+    """Return (help, unit), treating unknown keys as recorded ratings."""
+    return _METRICS.get(
+        key, ("Recorded rating nearest INSPI, in the original scale and sign", "")
+    )
+
+
+def _metric_groups(ratings=()):
     return (
         ("Ventilation", _VENTILATION),
         ("Gas exchange", ("PetCO2", "SpO2")),
-        ("Perception", ("VAS_S", "VAS_A")),
+        ("Ratings", tuple(ratings)),
         (
             "Inspiratory effort",
             (
@@ -194,8 +199,8 @@ def _cycle_group(label, row, keys):
     values = [
         html.Div(
             [
-                html.Dt(_metric_label(key, *_METRICS[key], "cycle")),
-                html.Dd([_metric_value(row, key), html.Small(_METRICS[key][1])]),
+                html.Dt(_metric_label(key, *_metric_info(key), "cycle")),
+                html.Dd([_metric_value(row, key), html.Small(_metric_info(key)[1])]),
             ],
             className="paired-metric" if key in ("VT", "VTe", "VE", "VE_exp") else "",
         )
@@ -831,7 +836,10 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
             return f"Cycle {number:02d}", timing, [], []
         row = match.iloc[0]
         flags = _flag(row)
-        groups = [_cycle_group(label, row, keys) for label, keys in _metric_groups()]
+        groups = [
+            _cycle_group(label, row, keys)
+            for label, keys in _metric_groups(data.ratings)
+        ]
         details = [
             _cycle_group(
                 "Additional measurements",
@@ -1056,7 +1064,7 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
                     coverage.append(f"{_number(retained[duration], 1)} s")
                 per_breath = base.startswith("PTP") and key.endswith("_mean")
                 label = f"{base}_perbreath" if per_breath else key
-                title = _METRICS[base][0]
+                title = _metric_info(base)[0]
                 if per_breath:
                     title = title.rstrip(".") + ". Mean per breath across valid cycles."
                 elif key.endswith("_per_min") and base.startswith("PTP"):
@@ -1098,10 +1106,10 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
             return rows
 
         report = []
-        for heading, metrics in _metric_groups():
+        for heading, metrics in _metric_groups(data.ratings):
             fields = []
             for base in metrics:
-                unit = _METRICS[base][1]
+                unit = _metric_info(base)[1]
                 if base in _RATE_SUPPORT:
                     count, duration = _RATE_SUPPORT[base]
                     fields.append((base, base, unit, count, duration))
@@ -1229,8 +1237,16 @@ def main():
     parser.add_argument("--flow-unit")
     for channel in ("pressure", "volume", "pes", "pga", "pdi", "petco2", "spo2"):
         parser.add_argument(f"--{channel}-col")
-    parser.add_argument("--vas-s-col")
-    parser.add_argument("--vas-a-col")
+    parser.add_argument(
+        "--rating",
+        action="append",
+        default=[],
+        metavar="NAME=CHANNEL",
+        help="Recorded rating channel, such as a VAS, read at each INSPI. "
+        "Repeat for several ratings.",
+    )
+    parser.add_argument("--vas-s-col", help=argparse.SUPPRESS)
+    parser.add_argument("--vas-a-col", help=argparse.SUPPRESS)
     parser.add_argument("--pdi-max", type=float, help="Measured maximum Pdi (cmH₂O)")
     parser.add_argument("--pga-max", type=float, help="Measured maximum Pga (cmH₂O)")
     parser.add_argument("--mechanically-ventilated", action="store_true", default=None)
@@ -1311,6 +1327,14 @@ def main():
             options[key] = value
     if args.inspiratory_flow is not None:
         options["inspiratory_flow_positive"] = args.inspiratory_flow == "positive"
+    if args.rating:
+        ratings = dict(options.get("rating_cols") or {})
+        for item in args.rating:
+            name, separator, channel = item.partition("=")
+            if not separator or not name.strip() or not channel:
+                parser.error(f"--rating expects NAME=CHANNEL, got {item!r}")
+            ratings[name.strip()] = channel
+        options["rating_cols"] = ratings
     options.setdefault("flow_col", "Flow")
     review_file = args.review_file
     try:
@@ -1329,7 +1353,7 @@ def main():
             + ", ".join(
                 f"{key}={value}"
                 for key, value in parameters.items()
-                if key.endswith(("_col", "_label", "_unit", "_positive"))
+                if key.endswith(("_col", "_cols", "_label", "_unit", "_positive"))
                 or key == "mechanically_ventilated"
                 if value is not None
             )
