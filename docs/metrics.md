@@ -42,9 +42,8 @@ For spontaneous recordings, `pressure_col` also provides these measurements.
 | `dPmo` | Baseline pressure minus the inspiratory minimum | cmH₂O |
 | `Pmo_mean` | Arithmetic mean of the recorded inspiratory pressure | cmH₂O |
 
-The default baseline for `PTP` and `dPmo` is the median pressure in the
-0.2 s preceding inspiration. The pressure at onset is used if the window
-contains no samples. `Pmo_mean` retains any zero offset. During inspiratory
+The default baseline for `PTP` and `dPmo` is the pressure sample nearest
+`INSPI` (zero baseline window). `Pmo_mean` retains any zero offset. During inspiratory
 threshold loading, mouth pressure describes the applied load.
 [Bird et al., *Chest*, 2024](https://pubmed.ncbi.nlm.nih.gov/38821183/)
 
@@ -67,6 +66,9 @@ These formulas require at least one valid breath for the corresponding
 summary. An arithmetic average of per-breath `BF` overweights shorter breaths.
 For `VE` the difference also depends on how volume varies with duration.
 
+`VT_Ti_mean` in the summary is the arithmetic mean of valid per-cycle
+`VT_Ti` values (L/s).
+
 ## Respiratory effort
 
 Supply `pes_col` to `compute_from_labchart()` to enable effort measurements.
@@ -74,10 +76,9 @@ Supply `pga_col` for gastric metrics. The package uses the recorded Pdi
 channel if available, or derives it as `Pga − Pes` when both signals are
 available. Effort metrics appear in both `ventilatory` and `effort`.
 
-**Baseline reference.** Most inspiratory effort metrics use the median
-pressure in the 0.2 s preceding inspiration, with a fallback to the
-pressure at onset when the window contains no samples. `Pes_ee` reports
-this reference level for Pes, including any channel offset.
+**Baseline reference.** Baseline-referenced inspiratory effort metrics use
+the pressure sample nearest `INSPI` by default (zero baseline window).
+`Pes_ee` reports this reference level for Pes, including any channel offset.
 
 **Gastric nadir reference.** Abdominal activity may leave Pga elevated at
 inspiration onset. The `_corr` metrics use the Pga nadir in the first
@@ -87,7 +88,7 @@ expiration and measure from there to the next `INSPI`.
 
 | Output | Definition | Unit |
 | --- | --- | --- |
-| `Pes_ee` | Pre-inspiratory Pes baseline | cmH₂O |
+| `Pes_ee` | Pes at INSPI by default | cmH₂O |
 | `dPes` | Baseline Pes minus minimum inspiratory Pes | cmH₂O |
 | `dPga`, `dPdi` | Maximum inspiratory Pga or Pdi minus its baseline | cmH₂O |
 | `dPga_corr`, `dPga_exp` | Maximum Pga minus the nadir over the corresponding inspiratory or expiratory window | cmH₂O |
@@ -98,7 +99,7 @@ expiration and measure from there to the next `INSPI`.
 | `PTPdi_PTPes` | `PTPdi / PTPes`, when `PTPes > 0` | — |
 | `TTIdi` | `PTPdi / (Pdi_max × Ttot)` | — |
 | `TTIabd` | `PTPga_exp / (Pga_max × Ttot)` | — |
-| `pes_artifact` | Pre-inspiratory Pdi baseline below the configured threshold (−5 cmH₂O by default) | boolean |
+| `pes_artifact` | Pdi reference (at INSPI by default) below the configured threshold (−5 cmH₂O by default) | boolean |
 
 - `TTIdi` and `TTIabd` require the corresponding measured maximum from an
   inspiratory or expiratory manoeuvre. Otherwise they are `NaN`.
@@ -115,15 +116,17 @@ Use `effort_from_cycles()` directly to set `baseline_window`,
 
 ## Ventilator mechanics (experimental)
 
-Set `mechanically_ventilated=True` and supply `pressure_col` for recordings with
-positive inspiratory flow. The package estimates PEEP from median airway
-pressure in the 0.2 s before inspiration and `Ppeak` from the inspiratory
+Set `mechanically_ventilated=True` and supply `pressure_col` to calculate mechanics.
+The default is positive inspiratory flow in mechanical mode and negative flow in
+spontaneous mode. Override the acquisition convention with
+`inspiratory_flow_positive=True` or `False`. By default, the package estimates PEEP from the airway
+pressure sample nearest `INSPI` and `Ppeak` from the inspiratory
 maximum. `MAP` is mean airway pressure over the complete cycle.
 
 - `Pplat` requires a low-flow plateau near the end of inspiration. By default
   it must last at least 0.10 s with absolute flow at or below 0.05 L/s.
 - `Cstat` (`VT / (Pplat − PEEP)`, L/cmH₂O) and `R` (`(Ppeak − Pplat) / PIF`,
   cmH₂O·s/L) require a plateau and valid inputs. They are `NaN` without it.
-- `dP` uses `Pplat − PEEP` when available. If plateau pressure is unavailable,
-  it falls back to `Ppeak − PEEP`, which includes resistive pressure. Check
-  `dP_fallback` in the `ventilatory` table before using `dP` in an analysis.
+- `dP` is `Pplat − PEEP` (cmH₂O). It is `NaN` when either input is unavailable.
+- `Ppeak_minus_PEEP` (cmH₂O) includes resistive pressure and is reported separately.
+  `plateau_missing` flags cycles with valid peak pressure and PEEP but no plateau.

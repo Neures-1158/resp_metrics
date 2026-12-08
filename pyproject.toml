@@ -50,7 +50,7 @@ dev = [
 ]
 
 [tool.setuptools.package-data]
-resp_metrics = ["review_assets/*.css"]
+resp_metrics = ["review_assets/*.css", "review_assets/*.js"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

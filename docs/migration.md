@@ -33,3 +33,19 @@ counts. Select rows explicitly before summarising to apply an exclusion policy.
 The work estimate integrates the baseline-referenced Pes drop against inspired
 volume. Changing the flow convention corrects its sign. Chest-wall elastic
 recoil correction still requires additional measurements and methodology.
+
+
+## Pressure references at INSPI
+
+The default baseline window is now zero. Pressure-based effort metrics, airway
+PTP and ventilator PEEP use the sample nearest INSPI. This can change numerical
+results and which breaths trigger the Pdi quality flag. Existing review JSON
+files fingerprint the original analysis settings. Use a new review file with
+the new defaults and keep the original file as a record of the previous review.
+
+## Ventilator pressure differences
+
+`dP` now contains only `Pplat − PEEP` and is missing when the plateau is
+unavailable. Use `Ppeak_minus_PEEP` for the peak pressure difference.
+Replace references to `dP_fallback` with `plateau_missing` when checking which
+cycles have a valid peak and PEEP but no plateau.

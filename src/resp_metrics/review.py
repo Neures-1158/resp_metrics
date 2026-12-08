@@ -27,43 +27,82 @@ def _number(value, digits=2):
     return f"{value:.{digits}f}" if pd.notna(value) and np.isfinite(value) else "—"
 
 
-def _flag(row):
+def _flag(row, *, detail=False):
     messages = []
-    for key, label in (("pes_artifact", "Pes flag"), ("dP_fallback", "dP fallback")):
+    for key, label, explanation in (
+        (
+            "pes_artifact",
+            "Pes flag",
+            "Pdi at INSPI is below the quality threshold.",
+        ),
+        (
+            "plateau_missing",
+            "No plateau",
+            "Plateau pressure is unavailable for this cycle. Driving pressure is missing.",
+        ),
+    ):
         value = row.get(key)
         if pd.notna(value) and bool(value):
-            messages.append(label)
-    return ", ".join(messages)
+            messages.append(explanation if detail else label)
+    return ("<br>" if detail else ", ").join(messages)
 
 
 _METRICS = {
-    "BF": ("Breathing frequency", "breaths/min"),
+    "BF": ("Breathing frequency in breaths per minute.", "breaths/min"),
     "VT": ("Inspired tidal volume", "L"),
     "VTe": ("Expired tidal volume", "L"),
     "VE": ("Inspired minute ventilation", "L/min"),
     "VE_exp": ("Expired minute ventilation", "L/min"),
     "VT_minus_VTe": ("Inspired − expired volume", "L"),
     "VTe_VT": ("Expired / inspired volume", ""),
-    "Ti": ("Inspiratory time", "s"),
-    "Te": ("Expiratory time", "s"),
+    "VT_Ti": (
+        "Mean inspiratory flow (inspired tidal volume / inspiratory time)",
+        "L/s",
+    ),
+    "Ti": ("Time from INSPI to EXPI.", "s"),
+    "Te": ("Time from EXPI to the next INSPI.", "s"),
     "Ti_Ttot": ("Inspiratory duty cycle (Ti / Ttot)", ""),
     "Ttot": ("Cycle duration", "s"),
     "PIF": ("Peak inspiratory flow", "L/s"),
     "PEF": ("Peak expiratory flow", "L/s"),
-    "dPes": ("Pes swing", "cmH₂O"),
+    "dPes": (
+        "Oesophageal pressure at INSPI minus its minimum during inspiration.",
+        "cmH₂O",
+    ),
     "PTPes": (
-        "Inspiratory Pes area relative to a fixed pre-inspiratory baseline, "
+        "Inspiratory Pes area relative to a fixed reference at INSPI, "
         "without chest-wall recoil correction.",
         "cmH₂O·s",
     ),
-    "dPdi": ("Pdi swing", "cmH₂O"),
-    "dPga": ("Inspiratory Pga swing relative to its pre-inspiratory baseline", "cmH₂O"),
-    "dPga_corr": ("Inspiratory Pga swing relative to the inspiratory nadir", "cmH₂O"),
-    "dPga_exp": ("Expiratory Pga swing relative to the expiratory nadir", "cmH₂O"),
-    "PTPdi": ("Inspiratory transdiaphragmatic pressure–time product", "cmH₂O·s"),
-    "PTPga": ("Inspiratory PTPga", "cmH₂O·s"),
-    "PTPga_corr": ("Inspiratory PTPga · nadir", "cmH₂O·s"),
-    "PTPga_exp": ("Expiratory PTPga · nadir", "cmH₂O·s"),
+    "dPdi": (
+        "Maximum inspiratory transdiaphragmatic pressure minus its value at INSPI.",
+        "cmH₂O",
+    ),
+    "dPga": ("Inspiratory Pga swing relative to its value at INSPI", "cmH₂O"),
+    "dPga_corr": (
+        "Inspiratory Pga swing relative to the inspiratory nadir",
+        "cmH₂O",
+    ),
+    "dPga_exp": (
+        "Expiratory Pga swing relative to the expiratory nadir",
+        "cmH₂O",
+    ),
+    "PTPdi": (
+        "Integral of transdiaphragmatic pressure above its value at INSPI, from INSPI to EXPI.",
+        "cmH₂O·s",
+    ),
+    "PTPga": (
+        "Integral of gastric pressure relative to its value at INSPI, from INSPI to EXPI.",
+        "cmH₂O·s",
+    ),
+    "PTPga_corr": (
+        "Integral of gastric pressure above its early inspiratory nadir, from that nadir to EXPI.",
+        "cmH₂O·s",
+    ),
+    "PTPga_exp": (
+        "Integral of gastric pressure above its early expiratory nadir, from that nadir to the next INSPI.",
+        "cmH₂O·s",
+    ),
     "TTIdi": ("Diaphragm tension–time index (PTPdi / (Pdi_max × Ttot))", ""),
     "TTIabd": ("Abdominal tension–time index (PTPga_exp / (Pga_max × Ttot))", ""),
     "WOB": ("Work estimate", "J"),
@@ -74,12 +113,13 @@ _METRICS = {
     "Ppeak": ("Peak airway pressure", "cmH₂O"),
     "Pplat": ("Plateau pressure", "cmH₂O"),
     "dP": ("Driving pressure", "cmH₂O"),
+    "Ppeak_minus_PEEP": ("Peak pressure above PEEP", "cmH₂O"),
     "Cstat": ("Static compliance", "L/cmH₂O"),
     "R": ("Airway resistance", "cmH₂O·s/L"),
     "MAP": ("Mean airway pressure", "cmH₂O"),
 }
 
-_VENTILATION = ("BF", "VT", "VTe", "VE", "VE_exp", "Ti", "Te", "Ti_Ttot")
+_VENTILATION = ("BF", "VT", "VTe", "VE", "VE_exp", "Ti", "Te", "Ti_Ttot", "VT_Ti")
 _RATE_SUPPORT = {
     "BF": ("n_timed", "duration_s"),
     "VE": ("n_volume", "volume_duration_s"),
@@ -88,13 +128,22 @@ _RATE_SUPPORT = {
 _PTP_HELP = "Each PTP rate and its mean per cycle use the same valid cycles."
 
 
-def _metric_groups(reference):
-    pga = "_corr" if reference == "nadir" else ""
+def _metric_groups():
     return (
         ("Ventilation", _VENTILATION),
         (
             "Inspiratory effort",
-            ("dPes", "dPdi", f"dPga{pga}", "PTPes", "PTPdi", f"PTPga{pga}", "TTIdi"),
+            (
+                "dPes",
+                "dPdi",
+                "dPga",
+                "dPga_corr",
+                "PTPes",
+                "PTPdi",
+                "PTPga",
+                "PTPga_corr",
+                "TTIdi",
+            ),
         ),
         ("Expiratory effort", ("dPga_exp", "PTPga_exp", "TTIabd")),
     )
@@ -115,11 +164,29 @@ def _table(headers, rows, class_name=None):
     )
 
 
+def _metric_label(label, definition, unit, context):
+    tooltip_id = f"metric-help-{context}-{label}"
+    text = f"{definition.rstrip('.')}. Unit: {unit}." if unit else definition
+    return _tooltip(label, text, tooltip_id)
+
+
+def _tooltip(label, text, tooltip_id, badge=None):
+    return html.Div(
+        [
+            html.Abbr(
+                label, tabIndex=0, className=badge, **{"aria-describedby": tooltip_id}
+            ),
+            html.Div(text, id=tooltip_id, role="tooltip", className="metric-tooltip"),
+        ],
+        className="metric-label",
+    )
+
+
 def _cycle_group(label, row, keys):
     values = [
         html.Div(
             [
-                html.Dt(key, title=_METRICS[key][0]),
+                html.Dt(_metric_label(key, *_METRICS[key], "cycle")),
                 html.Dd([_metric_value(row, key), html.Small(_METRICS[key][1])]),
             ],
             className="paired-metric" if key in ("VT", "VTe", "VE", "VE_exp") else "",
@@ -130,7 +197,7 @@ def _cycle_group(label, row, keys):
     return html.Div([html.H3(label), html.Dl(values)]) if values else None
 
 
-def _pressure_references(data, block, number, reference):
+def _pressure_references(data, block, number):
     ref = data.details[block].get(number)
     if ref is None:
         return None
@@ -141,13 +208,13 @@ def _pressure_references(data, block, number, reference):
             continue
         first, last = ref["inspi_index"], ref["expi_index"]
         definitions = [(channel, ref[channel + "_baseline"], first, last)]
-        if channel == "Pga" and reference == "nadir":
-            definitions = [
+        if channel == "Pga":
+            definitions += [
                 (label, frame[channel].iloc[lo], lo, hi)
                 for label, lo, hi in (
-                    ("Pga · inspiration", ref["pga_nadir_index"], last),
+                    ("Pga · inspiratory nadir", ref["pga_nadir_index"], last),
                     (
-                        "Pga · expiration",
+                        "Pga · expiratory nadir",
                         ref["pga_exp_nadir_index"],
                         ref["next_inspi_index"],
                     ),
@@ -174,7 +241,7 @@ def _pressure_references(data, block, number, reference):
     )
 
 
-def create_app(data, review_file):
+def create_app(data, review_file, *, initial_filter="all", initial_block=None):
     """Build a single-recording app with browser-local decisions and disk saves."""
     review_file = Path(review_file).resolve()
     data.load(review_file)  # Fail early on an incompatible saved review.
@@ -183,7 +250,7 @@ def create_app(data, review_file):
         assets_folder=str(Path(__file__).with_name("review_assets")),
         title="resp_metrics · Review",
     )
-    first_block = data.blocks[0]
+    first_block = data.blocks[0] if initial_block is None else initial_block
 
     def layout():
         def select(id, choices, value):
@@ -285,16 +352,71 @@ def create_app(data, review_file):
                                 html.Button(
                                     "‹",
                                     id="previous",
-                                    **{"aria-label": "Previous cycle"},
+                                    **{
+                                        "aria-label": "Previous cycle",
+                                        "aria-keyshortcuts": "ArrowLeft",
+                                    },
                                 ),
                                 html.H2(id="cycle-title"),
                                 html.Button(
-                                    "›", id="next", **{"aria-label": "Next cycle"}
+                                    "›",
+                                    id="next",
+                                    **{
+                                        "aria-label": "Next cycle",
+                                        "aria-keyshortcuts": "ArrowRight",
+                                    },
                                 ),
                             ],
                             className="cycle-navigation",
                         ),
                         html.Span(id="cycle-timing", className="muted"),
+                        html.Div(
+                            [
+                                html.Div(id="decision-status"),
+                                html.Button(
+                                    "Accept",
+                                    id="accept-cycle",
+                                    className="primary",
+                                    title="Accept (A)",
+                                    **{"aria-keyshortcuts": "A"},
+                                ),
+                                html.Details(
+                                    [
+                                        html.Summary(
+                                            "Exclude",
+                                            title="Exclude (E)",
+                                            **{"aria-keyshortcuts": "E"},
+                                        ),
+                                        html.Div(
+                                            [
+                                                html.Label(
+                                                    "Exclusion reason", htmlFor="reason"
+                                                ),
+                                                dcc.Input(
+                                                    id="reason",
+                                                    type="text",
+                                                    maxLength=2000,
+                                                ),
+                                                html.Button(
+                                                    "Confirm exclusion",
+                                                    id="exclude-cycle",
+                                                    className="exclude",
+                                                ),
+                                            ],
+                                            className="exclusion-form",
+                                        ),
+                                    ],
+                                    id="exclude-menu",
+                                    className="exclude-menu",
+                                ),
+                                html.Button(
+                                    "Return to pending",
+                                    id="reset-cycle",
+                                    className="text-button",
+                                ),
+                            ],
+                            className="decision-actions",
+                        ),
                     ],
                     className="cycle-heading",
                 ),
@@ -304,6 +426,26 @@ def create_app(data, review_file):
         signal_panel = html.Section(
             [
                 toolbar,
+                html.Details(
+                    [
+                        html.Summary("Block overview · click flow to jump"),
+                        html.Div(
+                            [
+                                html.Span("INSPI", className="overview-inspi"),
+                                html.Span("EXPI", className="overview-expi"),
+                                html.Span(
+                                    "Selected cycle", className="overview-selected"
+                                ),
+                                html.Span("Unflagged", className="overview-unflagged"),
+                                html.Span("Flagged", className="overview-flagged"),
+                            ],
+                            className="overview-key",
+                        ),
+                        dcc.Graph(id="overview", config={"displayModeBar": False}),
+                    ],
+                    className="disclosure block-overview",
+                    open=True,
+                ),
                 cycle_toolbar,
                 dcc.Loading(
                     dcc.Graph(
@@ -340,92 +482,19 @@ def create_app(data, review_file):
                             ],
                             className="disclosure",
                         ),
-                        html.Details(
-                            [
-                                html.Summary("Recording overview · click flow to jump"),
-                                dcc.Graph(
-                                    id="overview", config={"displayModeBar": False}
-                                ),
-                            ],
-                            className="disclosure",
-                            open=True,
-                        ),
                     ],
                     id="cycle-details",
                 ),
             ],
             className="panel signal-panel",
         )
-        decision_panel = html.Section(
-            [
-                html.Div(
-                    [html.H2("Decision"), html.Div(id="decision-status")],
-                    className="section-heading",
-                ),
-                html.Div(
-                    [
-                        html.Button("Accept", id="accept-cycle", className="primary"),
-                        html.Button("Exclude", id="exclude-cycle", className="exclude"),
-                    ],
-                    className="decision-actions",
-                ),
-                html.Label(
-                    "Exclusion reason", htmlFor="reason", className="reason-label"
-                ),
-                dcc.Input(
-                    id="reason",
-                    type="text",
-                    maxLength=2000,
-                    placeholder="Reason required to exclude",
-                ),
-                html.Button(
-                    "Return to pending", id="reset-cycle", className="text-button"
-                ),
-            ],
-            className="panel decision-panel",
-        )
         cycle_panel = html.Section(
             [
                 html.Div(
                     [
                         html.H2("Cycle list"),
-                        html.Span(id="cycle-count", className="muted"),
                     ],
                     className="section-heading",
-                ),
-                html.Div(
-                    [
-                        html.Div(
-                            [
-                                html.Label("Filter", htmlFor="cycle-filter"),
-                                select(
-                                    "cycle-filter",
-                                    [
-                                        ("all", "All"),
-                                        ("flagged", "Flagged"),
-                                        ("excluded", "Excluded"),
-                                        ("pending", "Pending"),
-                                    ],
-                                    "all",
-                                ),
-                            ]
-                        ),
-                        html.Div(
-                            [
-                                html.Label("Sort", htmlFor="cycle-order"),
-                                select(
-                                    "cycle-order",
-                                    [
-                                        ("time", "Time"),
-                                        ("VT", "Lowest VT"),
-                                        ("dPes", "Largest ΔPes"),
-                                    ],
-                                    "time",
-                                ),
-                            ]
-                        ),
-                    ],
-                    className="cycle-filters",
                 ),
                 html.Div(id="cycle-table", className="cycle-table"),
             ],
@@ -433,9 +502,43 @@ def create_app(data, review_file):
         )
         review_view = html.Div(
             [
+                html.Div(
+                    [
+                        html.H2("Cycle review"),
+                        html.Button("Export retained breaths (CSV)", id="export-csv"),
+                    ],
+                    className="section-heading",
+                ),
+                html.Div(
+                    [
+                        html.Label("Cycles", htmlFor="cycle-filter"),
+                        select(
+                            "cycle-filter",
+                            [
+                                ("all", "All cycles"),
+                                ("flagged", "Flagged only"),
+                                ("excluded", "Excluded only"),
+                                ("pending", "Pending only"),
+                            ],
+                            initial_filter,
+                        ),
+                        html.Label("Sort", htmlFor="cycle-order"),
+                        select(
+                            "cycle-order",
+                            [
+                                ("time", "Time"),
+                                ("VT", "Lowest VT"),
+                                ("dPes", "Largest ΔPes"),
+                            ],
+                            "time",
+                        ),
+                        html.Span(id="cycle-count", className="muted", role="status"),
+                    ],
+                    className="review-filter",
+                ),
                 signal_panel,
                 html.Aside(
-                    [decision_panel, cycle_panel],
+                    cycle_panel,
                     id="review-sidebar",
                     className="review-sidebar",
                 ),
@@ -451,17 +554,28 @@ def create_app(data, review_file):
                             [
                                 html.H2("Block summary"),
                                 html.P(
-                                    "Pending cycles are retained until excluded. "
-                                    + _PTP_HELP,
-                                    className="muted",
+                                    id="selection-count", className="selection-count"
                                 ),
                             ]
                         ),
-                        html.Button("Export retained CSV", id="export-csv"),
+                        html.Button(
+                            "Accept all pending",
+                            id="accept-pending",
+                            title="Accept all pending cycles in this block, including flagged cycles",
+                        ),
                     ],
                     className="summary-heading",
                 ),
                 html.Div(id="summary", className="summary-groups"),
+                html.Details(
+                    [
+                        html.Summary("Calculation notes"),
+                        html.P(
+                            "Pending cycles are retained until excluded. " + _PTP_HELP
+                        ),
+                    ],
+                    className="disclosure",
+                ),
                 html.Details(
                     [
                         html.Summary(
@@ -474,7 +588,6 @@ def create_app(data, review_file):
             ],
             id="summary-view",
             className="panel summary-panel",
-            hidden=True,
         )
         return html.Div(
             [
@@ -482,35 +595,7 @@ def create_app(data, review_file):
                 dcc.Store(id="cycle"),
                 dcc.Download(id="csv-download"),
                 header,
-                html.Nav(
-                    [
-                        segmented(
-                            "workspace-view",
-                            [("review", "Cycle review"), ("summary", "Block summary")],
-                            "review",
-                            "workspace-tabs",
-                        ),
-                        html.Div(
-                            [
-                                html.Label("Pga reference", htmlFor="pga-reference"),
-                                select(
-                                    "pga-reference",
-                                    [
-                                        ("baseline", "Pre-INSPI"),
-                                        ("nadir", "Phase nadir"),
-                                    ],
-                                    "baseline",
-                                ),
-                            ],
-                            id="pga-settings",
-                            className="pga-control",
-                        ),
-                        html.Span(id="selection-count", className="selection-count"),
-                    ],
-                    className="workspace-bar",
-                    **{"aria-label": "Workspace"},
-                ),
-                html.Main([review_view, summary_view]),
+                html.Main([review_view, summary_view], className="review-columns"),
                 html.Div(id="save-status", role="status", className="save-status"),
             ],
             className="app-shell",
@@ -519,38 +604,28 @@ def create_app(data, review_file):
     app.layout = layout
 
     @app.callback(
-        Output("review-view", "hidden"),
-        Output("summary-view", "hidden"),
         Output("cycle-toolbar", "hidden"),
         Output("cycle-details", "hidden"),
         Output("review-sidebar", "hidden"),
-        Output("pga-settings", "hidden"),
-        Input("workspace-view", "value"),
         Input("trace-view", "value"),
-        Input("block", "value"),
     )
-    def display_mode(workspace, view, block):
-        summary = workspace == "summary"
+    def display_mode(view):
         mean = view == "mean"
-        return (
-            summary,
-            not summary,
-            mean,
-            mean,
-            mean,
-            (mean and not summary) or "Pga" not in data.channels[block],
-        )
+        return mean, mean, mean
 
     @app.callback(
         Output("cycle", "data"),
         Output("channels", "options"),
         Output("channels", "value"),
         Input("block", "value"),
+        State("cycle-filter", "value"),
+        State("cycle-order", "value"),
+        State("review-state", "data"),
     )
-    def change_block(block):
-        cycles = data.result["cycles"][block]["n_cycle"]
+    def change_block(block, selection, order, state):
+        first = next(queue(block, selection, order, state), None)
         return (
-            int(cycles.iloc[0]) if not cycles.empty else None,
+            first[1] if first is not None else None,
             [
                 {
                     "label": data.parameters["pressure_col"] if ch == "Airway" else ch,
@@ -586,10 +661,10 @@ def create_app(data, review_file):
         Input("next", "n_clicks"),
         Input({"type": "choose-cycle", "index": ALL}, "n_clicks"),
         Input("overview", "clickData"),
+        Input("cycle-filter", "value"),
         State("block", "value"),
         State("cycle", "data"),
         State({"type": "choose-cycle", "index": ALL}, "id"),
-        State("cycle-filter", "value"),
         State("cycle-order", "value"),
         State("review-state", "data"),
         prevent_initial_call=True,
@@ -599,10 +674,10 @@ def create_app(data, review_file):
         _next,
         clicks,
         click,
+        selection,
         block,
         number,
         button_ids,
-        selection,
         order,
         state,
     ):
@@ -611,15 +686,19 @@ def create_app(data, review_file):
         if isinstance(trigger, dict):
             clicked = [item["index"] for item in button_ids].index(trigger["index"])
             return trigger["index"] if clicks[clicked] else no_update
+        numbers = [n for _, n, _, _ in queue(block, selection, order, state)]
+        if trigger == "cycle-filter":
+            return number if number in numbers else next(iter(numbers), None)
         if trigger == "overview":
             if not click:
                 return no_update
             time = click["points"][0]["x"]
             match = cycles.loc[
-                (cycles["t_inspi"] <= time) & (time < cycles["t_next_inspi"])
+                (cycles["t_inspi"] <= time)
+                & (time < cycles["t_next_inspi"])
+                & cycles["n_cycle"].isin(numbers)
             ]
             return int(match.iloc[0]["n_cycle"]) if not match.empty else no_update
-        numbers = [n for _, n, _, _ in queue(block, selection, order, state)]
         if not numbers:
             return no_update
         if number not in numbers:
@@ -692,19 +771,23 @@ def create_app(data, review_file):
             if number is not None and cycle_key(block, number) in data.cycles
             else None
         )
-        return overview_figure(data, block, number)
+        flagged = {
+            int(row["n_cycle"]): reason
+            for row in data.result["ventilatory"][block].to_dict("records")
+            if (reason := _flag(row, detail=True))
+        }
+        return overview_figure(data, block, number, flagged=flagged)
 
     @app.callback(
         Output("signals", "figure"),
         Input("block", "value"),
         Input("cycle", "data"),
         Input("channels", "value"),
-        Input("pga-reference", "value"),
         Input("autoscale", "n_clicks"),
         Input("trace-view", "value"),
         Input("review-state", "data"),
     )
-    def figures(block, number, channels, reference, scale_clicks, view, state):
+    def figures(block, number, channels, scale_clicks, view, state):
         number = (
             number
             if number is not None and cycle_key(block, number) in data.cycles
@@ -713,7 +796,7 @@ def create_app(data, review_file):
         figure = (
             mean_cycle_figure(data, block, channels or [], state["decisions"])
             if view == "mean"
-            else cycle_figure(data, block, number, channels or [], reference)
+            else cycle_figure(data, block, number, channels or [])
         )
         if ctx.triggered_id == "autoscale":
             figure = autoscale_figure(figure, scale_clicks)
@@ -726,9 +809,8 @@ def create_app(data, review_file):
         Output("measurement-details", "children"),
         Input("block", "value"),
         Input("cycle", "data"),
-        Input("pga-reference", "value"),
     )
-    def measurements(block, number, reference):
+    def measurements(block, number):
         cycle = (
             data.cycles.get(cycle_key(block, number)) if number is not None else None
         )
@@ -741,9 +823,7 @@ def create_app(data, review_file):
             return f"Cycle {number:02d}", timing, [], []
         row = match.iloc[0]
         flags = _flag(row)
-        groups = [
-            _cycle_group(label, row, keys) for label, keys in _metric_groups(reference)
-        ]
+        groups = [_cycle_group(label, row, keys) for label, keys in _metric_groups()]
         details = [
             _cycle_group(
                 "Additional measurements",
@@ -761,13 +841,14 @@ def create_app(data, review_file):
                     "Ppeak",
                     "Pplat",
                     "dP",
+                    "Ppeak_minus_PEEP",
                     "Cstat",
                     "R",
                     "MAP",
                 ),
             ),
         ]
-        refs = _pressure_references(data, block, number, reference)
+        refs = _pressure_references(data, block, number)
         if refs:
             details.append(
                 html.Div(
@@ -778,7 +859,16 @@ def create_app(data, review_file):
         return (
             [
                 f"Cycle {number:02d}",
-                html.Span(flags, className="quality-badge") if flags else None,
+                (
+                    _tooltip(
+                        flags,
+                        _flag(row, detail=True).replace("<br>", " "),
+                        "cycle-flag-help",
+                        "quality-badge",
+                    )
+                    if flags
+                    else None
+                ),
             ],
             timing,
             groups,
@@ -837,7 +927,9 @@ def create_app(data, review_file):
     @app.callback(
         Output("review-state", "data"),
         Output("save-status", "children"),
+        Output("cycle", "data", allow_duplicate=True),
         Input("accept-cycle", "n_clicks"),
+        Input("accept-pending", "n_clicks"),
         Input("exclude-cycle", "n_clicks"),
         Input("reset-cycle", "n_clicks"),
         Input("save-review", "n_clicks"),
@@ -846,22 +938,57 @@ def create_app(data, review_file):
         State("cycle", "data"),
         State("reason", "value"),
         State("review-state", "data"),
+        State("cycle-filter", "value"),
+        State("cycle-order", "value"),
         prevent_initial_call=True,
     )
     def decisions(
-        _accept, _exclude, _reset, _save, _reload, block, number, reason, state
+        _accept,
+        _accept_pending,
+        _exclude,
+        _reset,
+        _save,
+        _reload,
+        block,
+        number,
+        reason,
+        state,
+        selection,
+        order,
     ):
         trigger = ctx.triggered_id
         try:
             if trigger == "reload-review":
-                return data.load(review_file), "Loaded the saved review."
+                return data.load(review_file), "Loaded the saved review.", no_update
             if trigger == "save-review":
                 return (
                     data.save(review_file, state),
                     f"Review saved · {review_file.name}",
+                    no_update,
+                )
+            if trigger == "accept-pending":
+                pending = [
+                    cycle_key(block, n)
+                    for n in data.result["cycles"][block]["n_cycle"]
+                    if cycle_key(block, n) not in state["decisions"]
+                ]
+                if not pending:
+                    return no_update, "No pending cycles in this block.", no_update
+                state = copy.deepcopy(state)
+                timestamp = datetime.now(timezone.utc).isoformat()
+                state["decisions"].update(
+                    (key, dict(status="accepted", reason="", updated_utc=timestamp))
+                    for key in pending
+                )
+                data.document(state["decisions"])
+                selection_update = None if selection == "pending" else no_update
+                return (
+                    state,
+                    f"Accepted {len(pending)} pending cycles in block {block}. Save to keep your decisions.",
+                    selection_update,
                 )
             if number is None:
-                return no_update, "Choose a cycle first."
+                return no_update, "Choose a cycle first.", no_update
             state = copy.deepcopy(state)
             key = cycle_key(block, number)
             if trigger == "reset-cycle":
@@ -874,18 +1001,30 @@ def create_app(data, review_file):
                     updated_utc=datetime.now(timezone.utc).isoformat(),
                 )
                 data.document(state["decisions"])
-            return state, "Review updated in this tab. Save to keep your decisions."
+            following = no_update
+            if selection == "flagged" and trigger in ("accept-cycle", "exclude-cycle"):
+                flagged_cycles = [
+                    n for _, n, _, _ in queue(block, selection, order, state)
+                ]
+                if number in flagged_cycles:
+                    next_index = flagged_cycles.index(number) + 1
+                    if next_index < len(flagged_cycles):
+                        following = flagged_cycles[next_index]
+            return (
+                state,
+                "Review updated in this tab. Save to keep your decisions.",
+                following,
+            )
         except (ValueError, OSError) as exc:
-            return no_update, str(exc)
+            return no_update, str(exc), no_update
 
     @app.callback(
         Output("summary", "children"),
         Output("selection-count", "children"),
         Input("review-state", "data"),
         Input("block", "value"),
-        Input("pga-reference", "value"),
     )
-    def summary(state, block, reference):
+    def summary(state, block):
         decisions = state["decisions"]
         summary_rows = data.summary(block, decisions)
         all_cycles, retained = summary_rows.iloc[0], summary_rows.iloc[1]
@@ -899,20 +1038,32 @@ def create_app(data, review_file):
             headers.append("All cycles")
         headers.append("Retained data")
 
-        def render_rows(fields):
+        def render_rows(fields, common_count=False, common_duration=False):
             rows = []
             for key, base, unit, count, duration in fields:
                 if key not in retained or pd.isna(all_cycles[key]):
                     continue
-                coverage = f"{int(retained[count])} cycles"
-                if duration:
-                    coverage += f" · {_number(retained[duration], 1)} s"
+                coverage = [] if common_count else [f"{int(retained[count])} cycles"]
+                if duration and not common_duration:
+                    coverage.append(f"{_number(retained[duration], 1)} s")
+                per_breath = base.startswith("PTP") and key.endswith("_mean")
+                label = f"{base}_perbreath" if per_breath else key
+                title = _METRICS[base][0]
+                if per_breath:
+                    title = title.rstrip(".") + ". Mean per breath across valid cycles."
+                elif key.endswith("_per_min") and base.startswith("PTP"):
+                    title = (
+                        title.rstrip(".")
+                        + ". Sum over valid cycles divided by their total duration in minutes."
+                    )
+                elif key.endswith("_mean"):
+                    title = title.rstrip(".") + ". Mean across valid cycles."
                 rows.append(
                     html.Tr(
                         [
                             html.Td(
                                 [
-                                    html.Span(key, title=_METRICS[base][0]),
+                                    _metric_label(label, title, unit, "block"),
                                     html.Small(unit),
                                 ]
                             ),
@@ -920,23 +1071,24 @@ def create_app(data, review_file):
                                 _metric_value(retained, key), className="retained-value"
                             ),
                             *(
-                                [html.Td(_metric_value(all_cycles, key))]
+                                [
+                                    html.Td(
+                                        _metric_value(all_cycles, key),
+                                        className="all-value",
+                                    )
+                                ]
                                 if excluded
                                 else []
                             ),
-                            html.Td(coverage, className="muted"),
+                            html.Td(" · ".join(coverage), className="muted"),
                         ],
-                        className=(
-                            "summary-secondary"
-                            if base.startswith("PTP") and key.endswith("_mean")
-                            else ""
-                        ),
+                        className=("summary-secondary" if per_breath else ""),
                     )
                 )
             return rows
 
         report = []
-        for heading, metrics in _metric_groups(reference):
+        for heading, metrics in _metric_groups():
             fields = []
             for base in metrics:
                 unit = _METRICS[base][1]
@@ -954,14 +1106,41 @@ def create_app(data, review_file):
                     )
                 else:
                     fields.append((base + "_mean", base, unit, base + "_n", None))
-            rows = render_rows(fields)
-            if rows:
+            fields = [
+                field
+                for field in fields
+                if field[0] in retained and not pd.isna(all_cycles[field[0]])
+            ]
+            if fields:
+                counts = {int(retained[count]) for _, _, _, count, _ in fields}
+                durations = {
+                    float(retained[duration]) if duration else None
+                    for _, _, _, _, duration in fields
+                }
+                shared_count = len(counts) == 1
+                shared_duration = len(durations) == 1 and None not in durations
+                support = [f"{next(iter(counts))} cycles"] if shared_count else []
+                if shared_duration:
+                    support.append(f"{_number(next(iter(durations)), 1)} s")
                 report.append(
                     html.Tr(
-                        html.Th(heading, colSpan=len(headers)),
+                        html.Th(
+                            (
+                                [
+                                    heading,
+                                    html.Small(
+                                        " · ".join(support), className="group-coverage"
+                                    ),
+                                ]
+                                if support
+                                else heading
+                            ),
+                            colSpan=len(headers),
+                        ),
                         className="summary-group",
                     )
                 )
+                rows = render_rows(fields, shared_count, shared_duration)
                 report.extend(rows)
         additional = render_rows(
             (
@@ -1012,7 +1191,8 @@ def create_app(data, review_file):
 def main():
     """Launch an offline, loopback-only review of a recording or bundled demo."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", nargs="?", type=Path)
+    parser.add_argument("source", nargs="?", type=Path, help="LabChart .txt or .adicht")
+    parser.add_argument("--adichtion", help="Path to the adichtion executable")
     parser.add_argument("--demo", choices=["pressures", "spontaneous", "mechanical"])
     parser.add_argument("--flow-col")
     parser.add_argument("--flow-unit")
@@ -1021,8 +1201,15 @@ def main():
     parser.add_argument("--pdi-max", type=float, help="Measured maximum Pdi (cmH₂O)")
     parser.add_argument("--pga-max", type=float, help="Measured maximum Pga (cmH₂O)")
     parser.add_argument("--mechanically-ventilated", action="store_true", default=None)
+    parser.add_argument("--inspiratory-flow", choices=("positive", "negative"))
     parser.add_argument("--block", nargs="+", type=int)
     parser.add_argument("--review-file", type=Path)
+    parser.add_argument(
+        "--review",
+        choices=("none", "flagged", "all"),
+        default="all",
+        help="Report flags only, open flagged cycles when present, or open all cycles (default)",
+    )
     parser.add_argument("--port", type=int, default=8050)
     args = parser.parse_args()
     if args.source and args.demo:
@@ -1066,13 +1253,32 @@ def main():
         value = getattr(args, key)
         if value is not None:
             options[key] = value
+    if args.inspiratory_flow is not None:
+        options["inspiratory_flow_positive"] = args.inspiratory_flow == "positive"
     options.setdefault("flow_col", "Flow")
     review_file = args.review_file or Path("output/reviews") / (
         source.stem + ".review.json"
     )
     try:
-        data = ReviewData(source, **options)
-        app = create_app(data, review_file)
+        data = ReviewData(source, adichtion=args.adichtion, **options)
+        flagged_blocks = []
+        for block in data.blocks:
+            cycles = data.result["ventilatory"][block]
+            flagged = sum(bool(_flag(row)) for row in cycles.to_dict("records"))
+            print(f"Block {block}: {flagged}/{len(cycles)} cycles flagged")
+            if flagged:
+                flagged_blocks.append(block)
+        if args.review == "none":
+            return
+        if args.review == "flagged" and not flagged_blocks:
+            print("No flagged cycles. Use --review all to inspect the recording.")
+            return
+        app = create_app(
+            data,
+            review_file,
+            initial_filter=args.review,
+            initial_block=flagged_blocks[0] if args.review == "flagged" else None,
+        )
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(f"Review file: {review_file.resolve()}")

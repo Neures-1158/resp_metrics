@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pandas as pd
 from labchart_parser import LabChartFile
+from labchart_parser.exceptions import FileParsingError, NoDataError
 
+from ._adicht import TXT_HELP, export_adicht, validate_adicht
 from .api import compute_from_labchart
 from .effort import effort_from_cycles
 from .summary import summarize_cycles
@@ -34,15 +36,32 @@ def cycle_key(block, number):
 class ReviewData:
     """Load immutable signals and analysis once, keeping decisions per browser."""
 
-    def __init__(self, source, **options):
+    def __init__(self, source, *, adichtion=None, **options):
+        native = Path(source).suffix.lower() == ".adicht"
         self.source = Path(source).resolve()
         checksum = _digest(self.source)
         options = dict(options)
         options.pop("output_dir", None)
         options.pop("output_prefix", None)
         options.setdefault("block", None)
-        self.result = compute_from_labchart(self.source, **options)
-        self.lc = LabChartFile.from_file(self.source)
+        if native:
+            with tempfile.TemporaryDirectory(prefix="resp-metrics-") as directory:
+                converted = Path(directory) / "recording.txt"
+                version, records = export_adicht(self.source, converted, adichtion)
+                try:
+                    self.lc = LabChartFile.from_file(converted)
+                except (FileParsingError, NoDataError) as exc:
+                    raise ValueError(
+                        f"Unable to read the adichtion export. {TXT_HELP}"
+                    ) from exc
+                validate_adicht(self.lc, records, options)
+                self.result = compute_from_labchart(converted, **options)
+                self.result["analysis"]["source_import"] = dict(
+                    format="adicht", converter=version, txt_sha256=_digest(converted)
+                )
+        else:
+            self.result = compute_from_labchart(self.source, **options)
+            self.lc = LabChartFile.from_file(self.source)
         if checksum != _digest(self.source):
             raise ValueError(
                 "The source changed while loading. Open the recording again."
@@ -93,7 +112,10 @@ class ReviewData:
                     pdi_col=self.parameters["pdi_col"],
                     flow_col=self.parameters["flow_col"],
                     flow_unit=unit,
-                    mechanically_ventilated=self.parameters["mechanically_ventilated"],
+                    mechanically_ventilated=self.parameters.get(
+                        "inspiratory_flow_positive",
+                        self.parameters["mechanically_ventilated"],
+                    ),
                     pdi_max=self.parameters["pdi_max"],
                     pga_max=self.parameters["pga_max"],
                     details=references,
@@ -130,6 +152,7 @@ class ReviewData:
                 raise ValueError("An exclusion requires a reason")
         return dict(
             schema_version=1,
+            source_name=self.source.name,
             source_sha256=self.source_sha256,
             analysis_fingerprint=self.fingerprint,
             analysis=self.result["analysis"],

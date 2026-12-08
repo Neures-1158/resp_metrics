@@ -102,7 +102,9 @@ class TestEffortMissingColumns:
     def test_pes_only_gives_pes_metrics(self):
         """With Pes alone, only the Pes metrics are finite."""
         df, cycles = _rect_effort()
-        result = effort_from_cycles(df.drop(columns=["Pga"]), cycles, pga_col=None)
+        result = effort_from_cycles(
+            df.drop(columns=["Pga"]), cycles, pga_col=None, baseline_window=0.2
+        )
         row = result.iloc[0]
         assert row["dPes"] == pytest.approx(10.0, rel=1e-2)
         assert math.isnan(row["dPga"])
@@ -115,7 +117,7 @@ class TestEffortSwings:
     def test_swings_match_known_amplitudes(self):
         """Pes falls 10, Pga rises 4, so Pdi rises 14 cmH2O."""
         df, cycles = _rect_effort()
-        row = effort_from_cycles(df, cycles).iloc[0]
+        row = effort_from_cycles(df, cycles, baseline_window=0.2).iloc[0]
         assert row["dPes"] == pytest.approx(10.0, rel=1e-2)
         assert row["dPga"] == pytest.approx(4.0, rel=1e-2)
         assert row["dPdi"] == pytest.approx(14.0, rel=1e-2)
@@ -129,7 +131,7 @@ class TestEffortSwings:
     def test_falling_pga_gives_negative_swing(self):
         """A gastric pressure that falls during inspiration is not clipped."""
         df, cycles = _rect_effort(pga_amp=-3.0)
-        row = effort_from_cycles(df, cycles).iloc[0]
+        row = effort_from_cycles(df, cycles, baseline_window=0.2).iloc[0]
         assert row["dPga"] < 0
 
 
@@ -139,7 +141,7 @@ class TestEffortPTP:
     def test_ptp_equals_amplitude_times_duration(self):
         """A 10 cmH2O deflection held 1.0 s gives PTPes = 10 cmH2O.s."""
         df, cycles = _rect_effort()
-        row = effort_from_cycles(df, cycles).iloc[0]
+        row = effort_from_cycles(df, cycles, baseline_window=0.2).iloc[0]
         assert row["PTPes"] == pytest.approx(10.0, rel=5e-2)
         assert row["PTPga"] == pytest.approx(4.0, rel=5e-2)
         assert row["PTPdi"] == pytest.approx(14.0, rel=5e-2)
@@ -147,7 +149,7 @@ class TestEffortPTP:
     def test_ptp_positive_for_inspiratory_effort(self):
         """All three PTPs are positive for a normal inspiratory effort."""
         df, cycles = _rect_effort()
-        row = effort_from_cycles(df, cycles).iloc[0]
+        row = effort_from_cycles(df, cycles, baseline_window=0.2).iloc[0]
         assert row["PTPes"] > 0
         assert row["PTPga"] > 0
         assert row["PTPdi"] > 0
@@ -180,13 +182,15 @@ class TestEffortPdiDerivation:
         """An explicit pdi_col is used rather than the Pga - Pes derivation."""
         df, cycles = _rect_effort()
         df = df.assign(Pdi=(df["Pga"] - df["Pes"]) / 2.0)
-        row = effort_from_cycles(df, cycles, pdi_col="Pdi").iloc[0]
+        row = effort_from_cycles(df, cycles, pdi_col="Pdi", baseline_window=0.2).iloc[0]
         assert row["dPdi"] == pytest.approx(7.0, rel=1e-2)
 
     def test_missing_pdi_col_falls_back_to_derivation(self):
         """A pdi_col absent from df_block falls back to Pga - Pes."""
         df, cycles = _rect_effort()
-        row = effort_from_cycles(df, cycles, pdi_col="NotThere").iloc[0]
+        row = effort_from_cycles(
+            df, cycles, pdi_col="NotThere", baseline_window=0.2
+        ).iloc[0]
         assert row["dPdi"] == pytest.approx(14.0, rel=1e-2)
 
 
@@ -196,7 +200,7 @@ class TestEffortRatios:
     def test_ratio_matches_component_ptps(self):
         """PTPdi_PTPes equals PTPdi divided by PTPes."""
         df, cycles = _rect_effort()
-        row = effort_from_cycles(df, cycles).iloc[0]
+        row = effort_from_cycles(df, cycles, baseline_window=0.2).iloc[0]
         assert row["PTPdi_PTPes"] == pytest.approx(
             row["PTPdi"] / row["PTPes"], rel=1e-9
         )
@@ -215,7 +219,7 @@ class TestEffortTTIdi:
     def test_ttidi_equals_ptpdi_over_pdimax_ttot(self):
         """TTIdi = (mean inspiratory Pdi / Pdi_max) x (Ti/Ttot) = PTPdi/(Pdi_max.Ttot)."""
         df, cycles = _rect_effort()
-        row = effort_from_cycles(df, cycles, pdi_max=100.0).iloc[0]
+        row = effort_from_cycles(df, cycles, pdi_max=100.0, baseline_window=0.2).iloc[0]
         # Ttot = 4 - 1 = 3 s, PTPdi ~ 14 cmH2O.s
         assert row["TTIdi"] == pytest.approx(row["PTPdi"] / (100.0 * 3.0), rel=1e-9)
         assert row["TTIdi"] == pytest.approx(14.0 / 300.0, rel=5e-2)
@@ -304,7 +308,10 @@ class TestEffortWithSyntheticSignal:
         """Both cycles of the fixture reproduce the expected constants."""
         # Expected values are the ExpectedEffort constants in conftest.py
         result = effort_from_cycles(
-            effort_signal_df, effort_cycles_for_signal, pdi_max=100.0
+            effort_signal_df,
+            effort_cycles_for_signal,
+            pdi_max=100.0,
+            baseline_window=0.2,
         )
         assert len(result) == 2
         for _, row in result.iterrows():
@@ -346,7 +353,12 @@ class TestEffortWOB:
         """A 10 cmH2O effort at 0.5 L/s for 1.0 s gives about 0.49 J."""
         df, cycles = self._pes_and_flow()
         row = effort_from_cycles(
-            df, cycles, pga_col=None, flow_col="Flow", flow_unit="L/s"
+            df,
+            cycles,
+            pga_col=None,
+            flow_col="Flow",
+            flow_unit="L/s",
+            baseline_window=0.2,
         ).iloc[0]
         assert row["WOB"] == pytest.approx(0.49, rel=5e-2)
         assert row["WOB"] > 0
@@ -498,7 +510,7 @@ class TestEffortEndExpiratoryPes:
     def test_reports_the_resting_level(self):
         """Pes_ee is the pre-inspiratory level, not a difference."""
         df, cycles = self._cycle_with_eelv(-5.0)
-        row = effort_from_cycles(df, cycles, pga_col=None).iloc[0]
+        row = effort_from_cycles(df, cycles, pga_col=None, baseline_window=0.2).iloc[0]
         assert row["Pes_ee"] == pytest.approx(-5.0, rel=1e-6)
 
     def test_is_absolute_while_the_swing_is_not(self):
@@ -642,14 +654,20 @@ class TestEffortPesArtifactFlag:
     def test_raised_when_resting_pdi_is_negative(self):
         """A swallow lifts Pes above Pga at rest, driving Pdi negative."""
         # Pes at rest 30 against Pga 8 gives a resting Pdi of -22
-        row = effort_from_cycles(*self._cycle(pes_rest=30.0)).iloc[0]
+        row = effort_from_cycles(*self._cycle(pes_rest=30.0), baseline_window=0.2).iloc[
+            0
+        ]
         assert bool(row["pes_artifact"])
 
     def test_threshold_is_configurable(self):
         """pdi_ee_min moves the decision boundary."""
         df, cycles = self._cycle(pes_rest=11.0)  # resting Pdi = -3
-        assert not bool(effort_from_cycles(df, cycles).iloc[0]["pes_artifact"])
-        lenient = effort_from_cycles(df, cycles, pdi_ee_min=-1.0).iloc[0]
+        assert not bool(
+            effort_from_cycles(df, cycles, baseline_window=0.2).iloc[0]["pes_artifact"]
+        )
+        lenient = effort_from_cycles(
+            df, cycles, pdi_ee_min=-1.0, baseline_window=0.2
+        ).iloc[0]
         assert bool(lenient["pes_artifact"])
 
     def test_missing_rather_than_false_without_pdi(self):
@@ -660,8 +678,30 @@ class TestEffortPesArtifactFlag:
 
     def test_gastric_columns_stay_valid_on_a_flagged_cycle(self):
         """The flag concerns Pes and Pdi; the gastric columns are unaffected."""
-        clean = effort_from_cycles(*self._cycle()).iloc[0]
-        flagged = effort_from_cycles(*self._cycle(pes_rest=30.0)).iloc[0]
+        clean = effort_from_cycles(*self._cycle(), baseline_window=0.2).iloc[0]
+        flagged = effort_from_cycles(
+            *self._cycle(pes_rest=30.0), baseline_window=0.2
+        ).iloc[0]
         assert bool(flagged["pes_artifact"])
         assert flagged["dPga"] == pytest.approx(clean["dPga"], rel=1e-9)
         assert flagged["PTPga"] == pytest.approx(clean["PTPga"], rel=1e-9)
+
+
+def test_zero_window_uses_onset_sample_for_pressure_references():
+    frame = pd.DataFrame(
+        {
+            "time_block": [0.8, 0.9, 1.0, 1.5, 2.0, 2.5, 3.0],
+            "Pes": [0, 0, 10, 4, 10, 10, 10],
+            "Pga": [4, 4, 4, 9, 4, 4, 4],
+            "Flow": [0, 0, 0, -0.5, 0, 0.5, 0],
+        }
+    )
+    cycles = pd.DataFrame(
+        {"n_cycle": [1], "t_inspi": [1.0], "t_expi": [2.0], "t_next_inspi": [3.0]}
+    )
+    row = effort_from_cycles(frame, cycles).iloc[0]
+    assert row["Pes_ee"] == 10
+    assert row["PTPes"] == pytest.approx(3)
+    assert row["PTPga"] == pytest.approx(2.5)
+    assert row["PTPdi"] == pytest.approx(5.5)
+    assert bool(row["pes_artifact"])

@@ -1,5 +1,3 @@
-CLAUDE.md
-AGENT.md 
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -66,13 +64,15 @@ cover/
 # MacOS
 .DS_Store
 
-# Local data 
+# Local data
 data/
 # Local validation material (participant recordings): never commit
 validation_gold-MC/
 !examples/data/
-# Duplicate of examples/output/ produced by running the notebook from the repo root
+# Generated analyses, reviews, and notebook exports
 /output/
+/examples/output/
 
-# Isolated example execution folders
-/examples/output/*_20*/
+# Local editor and assistant configuration
+*.code-workspace
+/.claude/skills/

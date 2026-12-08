@@ -23,11 +23,9 @@ It returns a DataFrame with one row per cycle and the following columns:
   - PEEP: positive end-expiratory pressure (cmH2O)
   - Ppeak: peak inspiratory pressure (cmH2O)
   - Pplat: plateau pressure (cmH2O), if low-flow plateau detected (depends on presence of an inspiratory hold; may be NaN)
-  - dP: driving pressure (Pplat - PEEP) (cmH2O). **WARNING**: When Pplat is unavailable
-        (no inspiratory hold), a fallback value (Ppeak - PEEP) is returned; this
-        OVERESTIMATES the true driving pressure as it includes the resistive component.
-        Interpretation of fallback dP values requires caution.
-  - dP_fallback: True when dP is the Ppeak - PEEP fallback (boolean)
+  - dP: driving pressure (Pplat - PEEP), NaN without a plateau (cmH2O)
+  - Ppeak_minus_PEEP: peak pressure above PEEP (cmH2O)
+  - plateau_missing: True when peak pressure and PEEP are valid but Pplat is unavailable
   - Cstat: static compliance (VT / (Pplat - PEEP), in L/cmH2O) (depends on Pplat)
   - R: airway resistance estimate ((Ppeak - Pplat)/PIF, cmH2O·s/L) (depends on Pplat)
   - MAP: mean airway pressure over the cycle (cmH2O)
@@ -56,7 +54,8 @@ def mechanical_from_cycles(
     volume_col: str | None = "VolumeResp",
     *,
     flow_unit: str = "L/min",
-    peep_window: float = 0.20,  # seconds before insp
+    inspiratory_flow_positive: bool = True,
+    peep_window: float = 0.0,  # seconds before insp
     plateau_flow_thresh: float = 0.05,  # |Flow| < threshold = plateau
     plateau_min_dur: float = 0.10,  # minimum duration for plateau
     block: int | str | None = None,
@@ -80,8 +79,11 @@ def mechanical_from_cycles(
     flow_unit : str, default 'L/min'
         Unit of the flow signal: 'L/min', 'L/s', 'mL/min' or 'mL/s'
         (spelling and case variants handled by ``convert_flow_unit``).
-    peep_window : float, default 0.20
-        Window (seconds) before inspiration to compute PEEP.
+    inspiratory_flow_positive : bool, default True
+        Whether the recorded flow is positive during inspiration.
+    peep_window : float, default 0.0
+        Window (seconds) for median PEEP before INSPI. Zero uses the sample
+        nearest INSPI.
     plateau_flow_thresh : float, default 0.05
         Flow threshold (L/s) below which plateau is detected.
     plateau_min_dur : float, default 0.10
@@ -128,7 +130,8 @@ def mechanical_from_cycles(
         "Ppeak",
         "Pplat",
         "dP",
-        "dP_fallback",
+        "Ppeak_minus_PEEP",
+        "plateau_missing",
         "Cstat",
         "R",
         "MAP",
@@ -162,7 +165,9 @@ def mechanical_from_cycles(
 
     t = df_block["time_block"].to_numpy()
     pressure = df_block[pressure_col].to_numpy()
-    flow = convert_flow_unit(df_block[flow_col].to_numpy(), flow_unit)  # Convert to L/s
+    flow = convert_flow_unit(df_block[flow_col].to_numpy(), flow_unit)
+    if not inspiratory_flow_positive:
+        flow = -flow
 
     has_vol = (volume_col is not None) and (volume_col in df_block.columns)
     volume = df_block[volume_col].to_numpy() if has_vol else None
@@ -261,10 +266,16 @@ def mechanical_from_cycles(
             else float("nan")
         )
 
-        # --- PEEP: median pressure before insp ---
-        t0_peep = max(t[0], ti - peep_window)
-        m_peep = (t >= t0_peep) & (t < ti)
-        peep = float(np.nanmedian(pressure[m_peep])) if np.any(m_peep) else float("nan")
+        # --- PEEP ---
+        peep = float(pressure[i0])
+        if peep_window != 0:
+            t0_peep = max(t[0], ti - peep_window)
+            m_peep = (t >= t0_peep) & (t < ti)
+            peep = (
+                float(np.nanmedian(pressure[m_peep]))
+                if np.any(m_peep)
+                else float("nan")
+            )
 
         # --- Ppeak ---
         ppeak = float(np.nanmax(pressure[i0 : i1 + 1])) if i1 > i0 else float("nan")
@@ -293,18 +304,9 @@ def mechanical_from_cycles(
                 a, b = best
                 pplat = float(np.nanmedian(pressure[a : b + 1]))
 
-        # --- Driving pressure ---
-        # dP_fallback=True means Pplat was unavailable and Ppeak - PEEP was used.
-        # Fallback dP overestimates true driving pressure (includes resistive component).
-        if np.isfinite(pplat) and np.isfinite(peep):
-            dp = pplat - peep
-            dp_fallback = False
-        elif np.isfinite(ppeak) and np.isfinite(peep):
-            dp = ppeak - peep
-            dp_fallback = True
-        else:
-            dp = float("nan")
-            dp_fallback = False
+        dp = pplat - peep
+        peak_above_peep = ppeak - peep
+        plateau_missing = np.isfinite(peak_above_peep) and not np.isfinite(pplat)
 
         # --- Compliance ---
         # Requires a valid Pplat; otherwise remains NaN.
@@ -375,7 +377,8 @@ def mechanical_from_cycles(
                 "Ppeak": ppeak,
                 "Pplat": pplat,
                 "dP": dp,
-                "dP_fallback": dp_fallback,
+                "Ppeak_minus_PEEP": peak_above_peep,
+                "plateau_missing": plateau_missing,
                 "Cstat": cstat,
                 "R": resistance,
                 "MAP": map_pressure,

@@ -53,3 +53,17 @@ consumers to `result["run_dir"]`. See [the migration guide](docs/migration.md).
 Keep the package version and CITATION.cff version aligned for each release.
 
 The `review` extra enables the optional Dash tests and their HTTP callback checks.
+
+## Refresh the README screenshot
+
+Install the `review` extra and Chrome or Chromium, then run this command from
+the repository root.
+
+```bash
+python scripts/capture_review.py
+```
+
+The script opens the public pressure example in an isolated local Dash session
+and rewrites `img/dash-review.png` once the curves and summary have rendered.
+Pass `--chrome /path/to/chrome` if the executable is outside the standard
+locations.

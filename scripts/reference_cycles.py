@@ -7,7 +7,6 @@ This independent calculation reads raw tab-separated samples and uses Decimal.
 
 from decimal import Decimal as D
 from pathlib import Path
-from statistics import median
 
 
 def load_first_block(filename):
@@ -42,7 +41,7 @@ def reference(filename, ti, te, tn, channel, factor, pressure=None):
     vte = integral(expiration, lambda v: -v[channel] * factor)
     result = dict(VT=vt, VTe=vte, VE=60 * vt / (tn-ti))
     if pressure:
-        baseline = median(v[pressure] for t, v in raw if ti-D("0.2") <= t < ti)
+        baseline = min(raw, key=lambda row: abs(row[0] - ti))[1][pressure]
         result["dPes"] = baseline - min(v[pressure] for t, v in inspiration)
         result["PTPes"] = integral(inspiration, lambda v: baseline-v[pressure])
         result["WOB"] = integral(inspiration, lambda v: (baseline-v[pressure]) * v[channel] * factor * D("0.0980665"))

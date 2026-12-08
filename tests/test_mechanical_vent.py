@@ -97,7 +97,8 @@ class TestMechanicalCycleValidation:
             "Ppeak",
             "Pplat",
             "dP",
-            "dP_fallback",
+            "Ppeak_minus_PEEP",
+            "plateau_missing",
             "Cstat",
             "R",
             "MAP",
@@ -202,6 +203,11 @@ class TestMechanicalPEEP:
 
         # PEEP should be ~5 cmH2O (median of 0.8-1.0s)
         assert result.iloc[0]["PEEP"] == pytest.approx(5.0, rel=1e-2)
+
+        onset = mechanical_from_cycles(
+            df, cycles, flow_col="Flow", pressure_col="Pressure"
+        ).iloc[0]
+        assert onset["PEEP"] == 20.0
 
 
 class TestMechanicalPpeak:
@@ -341,59 +347,48 @@ class TestMechanicalDrivingPressure:
         if not math.isnan(result.iloc[0]["Pplat"]):
             assert result.iloc[0]["dP"] == pytest.approx(15.0, rel=2e-1)
         else:
-            # If no Pplat, dP = Ppeak - PEEP
-            assert not math.isnan(result.iloc[0]["dP"])
+            assert math.isnan(result.iloc[0]["dP"])
 
 
-class TestMechanicalDPFallback:
-    """Tests for dP_fallback flag."""
+class TestMechanicalPressureDifferences:
+    """Tests for plateau and peak pressure above PEEP."""
 
-    def test_dp_fallback_false_when_pplat_available(self):
-        """dP_fallback must be False when Pplat is detected."""
-        t = np.linspace(0, 3, 300)
-        flow = np.zeros(300)
-        pressure = np.ones(300) * 5.0
-
-        flow[(t >= 0) & (t < 0.6)] = 36.0  # active flow
-        pressure[(t >= 0) & (t < 0.6)] = 20.0
-
-        flow[(t >= 0.6) & (t < 1.0)] = 0.0  # plateau
-        pressure[(t >= 0.6) & (t < 1.0)] = 20.0
-
-        flow[(t >= 1.0)] = -20.0
-        pressure[(t >= 1.0)] = 5.0
-
-        df = pd.DataFrame({"time_block": t, "Flow": flow, "Pressure": pressure})
+    def test_dp_and_peak_above_peep_when_plateau_available(self):
+        """The two pressure differences are distinct when a plateau exists."""
+        t = np.linspace(0, 4, 401)
+        flow = np.where((t >= 1.0) & (t < 1.6), 36.0, 0.0)
+        flow[t >= 2.0] = -20.0
+        pressure = np.full(t.shape, 5.0)
+        pressure[(t > 1.0) & (t < 1.6)] = 25.0
+        pressure[(t >= 1.6) & (t < 2.0)] = 20.0
+        frame = pd.DataFrame({"time_block": t, "Flow": flow, "Pressure": pressure})
         cycles = pd.DataFrame(
-            {"n_cycle": [1], "t_inspi": [0.0], "t_expi": [1.0], "t_next_inspi": [2.0]}
+            {"n_cycle": [1], "t_inspi": [1.0], "t_expi": [2.0], "t_next_inspi": [3.0]}
         )
 
-        result = mechanical_from_cycles(
-            df,
-            cycles,
-            flow_col="Flow",
-            pressure_col="Pressure",
-            plateau_flow_thresh=0.05,
-            plateau_min_dur=0.10,
+        result = mechanical_from_cycles(frame, cycles)
+        row = result.iloc[0]
+        assert row["dP"] == pytest.approx(15.0)
+        assert row["Ppeak_minus_PEEP"] == pytest.approx(20.0)
+        assert not row["plateau_missing"]
+
+        reversed_flow = frame.assign(Flow=-frame["Flow"])
+        pd.testing.assert_frame_equal(
+            result,
+            mechanical_from_cycles(
+                reversed_flow, cycles, inspiratory_flow_positive=False
+            ),
         )
 
-        if not math.isnan(result.iloc[0]["Pplat"]):
-            assert result.iloc[0]["dP_fallback"] is False or (
-                result.iloc[0]["dP_fallback"] == False  # noqa: E712
-            )
+    def test_dp_is_missing_without_a_plateau(self):
+        """Peak pressure above PEEP remains available without a plateau."""
+        t = np.linspace(0, 4, 401)
+        flow = np.zeros_like(t)
+        pressure = np.full(t.shape, 5.0)
 
-    def test_dp_fallback_true_when_pplat_missing(self):
-        """dP_fallback must be True when Pplat is NaN (fallback to Ppeak - PEEP)."""
-        # t_inspi=1.0 ensures a valid PEEP window exists (pre-inspiration data)
-        t = np.linspace(0, 4, 400)
-        flow = np.zeros(400)
-        pressure = np.ones(400) * 5.0  # PEEP baseline
-
-        # Constant high flow during inspiration (1-2s): no low-flow plateau possible
         flow[(t >= 1.0) & (t < 2.0)] = 60.0  # L/min
-        pressure[(t >= 1.0) & (t < 2.0)] = 25.0  # Ppeak
+        pressure[(t > 1.0) & (t < 2.0)] = 25.0
         flow[t >= 2.0] = -30.0
-        pressure[t >= 2.0] = 5.0
 
         df = pd.DataFrame({"time_block": t, "Flow": flow, "Pressure": pressure})
         cycles = pd.DataFrame(
@@ -405,7 +400,9 @@ class TestMechanicalDPFallback:
         )
 
         assert math.isnan(result.iloc[0]["Pplat"])
-        assert result.iloc[0]["dP_fallback"] == True  # noqa: E712
+        assert math.isnan(result.iloc[0]["dP"])
+        assert result.iloc[0]["Ppeak_minus_PEEP"] == pytest.approx(20.0)
+        assert result.iloc[0]["plateau_missing"]
 
 
 class TestMechanicalCompliance:

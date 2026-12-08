@@ -91,6 +91,7 @@ def _process_single_block(
     pdi_max: float | None,
     pga_max: float | None,
     mechanically_ventilated: bool,
+    inspiratory_flow_positive: bool,
     insp_label: str,
     expi_label: str,
     block_name: str,
@@ -121,6 +122,8 @@ def _process_single_block(
         Maximal transdiaphragmatic pressure (cmH2O) used to normalise TTIdi.
     pga_max : float or None
         Maximal gastric pressure (cmH2O) used to normalise TTIabd.
+    inspiratory_flow_positive : bool
+        Whether the recorded flow is positive during inspiration.
     mechanically_ventilated : bool
         Whether to compute ventilator mechanics.
     insp_label, expi_label : str
@@ -180,6 +183,7 @@ def _process_single_block(
             pressure_col=pressure_col,
             volume_col=volume_col,
             flow_unit=flow_unit,
+            inspiratory_flow_positive=inspiratory_flow_positive,
             block=block,
             block_name=block_name,
         )
@@ -195,7 +199,8 @@ def _process_single_block(
                 "Ppeak",
                 "Pplat",
                 "dP",
-                "dP_fallback",
+                "Ppeak_minus_PEEP",
+                "plateau_missing",
                 "Cstat",
                 "R",
                 "MAP",
@@ -213,7 +218,7 @@ def _process_single_block(
             pressure_col=pressure_col,
             volume_col=volume_col,
             flow_unit=flow_unit,
-            mechanically_ventilated=mechanically_ventilated,
+            mechanically_ventilated=inspiratory_flow_positive,
             block=block,
             block_name=block_name,
         )
@@ -245,7 +250,7 @@ def _process_single_block(
             flow_unit=flow_unit,
             pdi_max=pdi_max,
             pga_max=pga_max,
-            mechanically_ventilated=mechanically_ventilated,
+            mechanically_ventilated=inspiratory_flow_positive,
         )
         if not eff.empty:
             # Drop the keys already carried by the ventilatory table to avoid
@@ -264,7 +269,7 @@ def _process_single_block(
             ]
             venteff = _with_block_columns(vent[eff_cols].copy(), block, block_name)
 
-    for flag in ("pes_artifact", "dP_fallback"):
+    for flag in ("pes_artifact", "plateau_missing"):
         if flag in vent:
             quality_summary[flag + "_count"] = int(vent[flag].fillna(False).sum())
     quality_summary["n_metrics"] = len(vent)
@@ -316,6 +321,7 @@ def compute_from_labchart(
     pdi_max: float | None = None,
     pga_max: float | None = None,
     mechanically_ventilated: bool = False,
+    inspiratory_flow_positive: bool | None = None,
     insp_label: str = "INSPI",
     expi_label: str = "EXPI",
     output_dir: str | Path | None = None,
@@ -361,6 +367,9 @@ def compute_from_labchart(
     pga_max : float or None, default None
         Maximal gastric pressure (cmH2O) from a maximal expiratory manoeuvre.
         Required to normalise TTIabd; otherwise TTIabd is NaN.
+    inspiratory_flow_positive : bool or None, default None
+        Override the recorded inspiratory flow sign. By default, inspiration
+        is positive in mechanical mode and negative in spontaneous mode.
     mechanically_ventilated : bool, default False
         If True and pressure_col is provided (and ventilator module available),
         compute ventilator mechanics (PEEP, Pplat, dP, Cstat, R, MAP). Otherwise skip.
@@ -481,6 +490,11 @@ def compute_from_labchart(
             pdi_max=pdi_max,
             pga_max=pga_max,
             mechanically_ventilated=mechanically_ventilated,
+            inspiratory_flow_positive=(
+                mechanically_ventilated
+                if inspiratory_flow_positive is None
+                else inspiratory_flow_positive
+            ),
             insp_label=insp_label,
             expi_label=expi_label,
             block_name=(block_names or {}).get(number, f"Block {number}"),
@@ -507,10 +521,12 @@ def compute_from_labchart(
         insp_label=insp_label,
         expi_label=expi_label,
         block_names=block_names,
-        baseline_window=0.2,
+        baseline_window=0.0,
         pga_nadir_frac=1 / 3,
         pdi_ee_min=-5.0,
     )
+    if inspiratory_flow_positive is not None:
+        parameters["inspiratory_flow_positive"] = inspiratory_flow_positive
     result["analysis"] = dict(
         parameters=parameters, blocks=selected, units=unit_details
     )

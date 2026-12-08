@@ -1,0 +1,127 @@
+"""Verify the native import boundary without requiring the external converter."""
+
+import hashlib
+import subprocess
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from resp_metrics.review_data import ReviewData
+
+OPTIONS = dict(flow_col="Flow", pes_col="Pes")
+
+
+@pytest.fixture
+def chart(tmp_path, monkeypatch):
+    source = tmp_path / "session with spaces.ADICHT"
+    source.write_bytes(b"native recording")
+    export = tmp_path / "export.txt"
+    header = (
+        "Interval=\t0.1 s\nTimeFormat=\tStartOfBlock\n"
+        "ChannelTitle=\tFlow\tPes\nUnitName=\tL/s\tcmH2O\n"
+    )
+    rows = []
+    for sample in range(60):
+        during_inspiration = 10 <= sample < 20 or 30 <= sample < 40
+        flow, pes = (-0.5, -8) if during_inspiration else (0.5, -3)
+        comment = {10: "INSPI", 20: "EXPI", 30: "INSPI", 40: "EXPI", 50: "INSPI"}
+        marker = f"\t#* {comment[sample]}" if sample in comment else ""
+        rows.append(f"{sample / 10}\t{flow}\t{pes}{marker}\n")
+    export.write_text((header + "".join(rows)) * 2)
+    temporary = []
+
+    def run(command, **kwargs):
+        assert kwargs == dict(check=True, capture_output=True, text=True)
+        if command[1:] == ["--version"]:
+            return subprocess.CompletedProcess(command, 0, stdout="adichtion 1.1.0\n")
+        assert command[1:4] == ["export", str(source), "-o"]
+        assert command[5:] == ["--format", "txt", "--all-records"]
+        target = Path(command[4])
+        target.write_bytes(export.read_bytes())
+        temporary.append(target)
+        return subprocess.CompletedProcess(command, 0, stdout="wrote (all 2 records)\n")
+
+    monkeypatch.setattr("resp_metrics._adicht.shutil.which", lambda name: name)
+    monkeypatch.setattr("resp_metrics._adicht.subprocess.run", run)
+    return source, export, temporary
+
+
+def test_native_import_replays_and_keeps_source_identity(chart, tmp_path):
+    source, export, temporary = chart
+    data = ReviewData(source, adichtion="/converter path/adichtion", **OPTIONS)
+    reference = ReviewData(export, **OPTIONS)
+    assert data.blocks == [1, 2]
+    assert len(data.cycles) == 4 and data.cycles == reference.cycles
+    for block in data.blocks:
+        pd.testing.assert_frame_equal(data.frames[block], reference.frames[block])
+        pd.testing.assert_frame_equal(
+            data.result["ventilatory"][block], reference.result["ventilatory"][block]
+        )
+    assert data.source == source
+    assert data.source_sha256 == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert data.result["analysis"]["source_import"] == {
+        "format": "adicht",
+        "converter": "adichtion 1.1.0",
+        "txt_sha256": hashlib.sha256(export.read_bytes()).hexdigest(),
+    }
+
+    review = tmp_path / "session.review.json"
+    state = dict(decisions={"2:1": {"status": "excluded", "reason": "artefact"}})
+    saved = data.save(review, state)
+    assert ReviewData(source, **OPTIONS).load(review) == saved
+    with pytest.raises(ValueError, match="does not match"):
+        reference.load(review)
+    export.write_text(export.read_text().replace("-8\t", "-7\t"))
+    with pytest.raises(ValueError, match="does not match"):
+        ReviewData(source, **OPTIONS).load(review)
+    assert all(not path.parent.exists() for path in temporary)
+
+
+@pytest.mark.parametrize(
+    "old,new,options,error",
+    [
+        ("cmH2O", "V", {}, "expected cmH2O"),
+        ("L/s", "counts", {"flow_unit": "L/s"}, "calibrated stored flow unit"),
+        ("L/s", "L/min", {"flow_unit": "L/s"}, "calibrated stored flow unit"),
+        ("\tPes\n", "\tPdi\n", {}, "missing or ambiguous stored channel 'Pes'"),
+        ("#* INSPI", "#* INSPI | swallow", {}, "grouped a respiratory marker"),
+        ("\tPes\n", "\tPes\n", {"volume_col": "Pes"}, "expected L"),
+    ],
+)
+def test_native_import_rejects_ambiguous_measurements(chart, old, new, options, error):
+    source, export, temporary = chart
+    export.write_text(export.read_text().replace(old, new))
+    with pytest.raises(ValueError, match=error):
+        ReviewData(source, **(OPTIONS | options))
+    assert all(not path.parent.exists() for path in temporary)
+
+
+def test_native_import_detects_dropped_block(chart):
+    source, export, _ = chart
+    text = export.read_text()
+    export.write_text(text[: len(text) // 2])
+    with pytest.raises(ValueError, match="did not preserve all recording blocks"):
+        ReviewData(source, **OPTIONS)
+
+
+def test_native_import_missing_converter(chart, monkeypatch):
+    source, _, _ = chart
+    monkeypatch.setattr("resp_metrics._adicht.shutil.which", lambda name: None)
+    with pytest.raises(ValueError, match="adichtion executable not found"):
+        ReviewData(source, **OPTIONS)
+
+
+def test_native_import_failed_conversion(chart, monkeypatch):
+    source, _, _ = chart
+
+    def fail(command, **kwargs):
+        if command[1] == "export":
+            raise subprocess.CalledProcessError(
+                1, command, stderr="Unreadable recording"
+            )
+        return subprocess.CompletedProcess(command, 0, stdout="adichtion 1.1.0\n")
+
+    monkeypatch.setattr("resp_metrics._adicht.subprocess.run", fail)
+    with pytest.raises(ValueError, match="Unreadable recording"):
+        ReviewData(source, **OPTIONS)

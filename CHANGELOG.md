@@ -9,13 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Separate Dash cycle review from block summaries. Prioritize synchronized signals,
-  group cycle measurements and integration references, and follow the filtered cycle
-  list when using previous and next.
-- Show PTP per minute and mean PTP per cycle on the same valid breaths.
-- Use package metric names in Dash and organize them by ventilation,
-  inspiratory effort and expiratory effort. The review CLI accepts measured
-  Pdi and Pga maxima for the corresponding tension–time indices.
+- Show `VT_Ti` in Dash cycle review and its mean in block summaries.
+
+- Allow the recorded inspiratory flow sign to be set independently of mechanical
+  ventilation in the analysis API and review CLI.
+- Reserve `dP` for `Pplat − PEEP`, export `Ppeak_minus_PEEP` separately, and
+  replace `dP_fallback` with `plateau_missing`.
+
+- Document terminal-only quality checks, Dash review modes, and batch CSV export
+  in the README.
+
+- Streamline the example notebook around one recording, from breath-by-breath
+  analysis and a flow-based block summary to Dash review and CSV export.
+
+- Default pressure references to the sample nearest INSPI (zero baseline window)
+  for effort, airway PTP and ventilator PEEP.
+- Organize Dash into synchronized cycle review and block summary panels. Show
+  cycle boundaries and quality flags in the overview, with flag explanations
+  and metric definitions.
+- Report flagged cycle counts in the terminal and offer terminal-only,
+  flagged-only and full review modes. Support keyboard navigation and decisions,
+  automatic advancement through flagged cycles and bulk acceptance of pending
+  cycles in the current block.
+- Show both inspiratory Pga references and label average PTP per breath
+  `_perbreath` alongside the rate per minute, using the same valid cycles.
+  Allow measured Pdi and Pga maxima for tension–time indices.
+- Include the source filename in review JSON and place the retained
+  breath-by-breath CSV export with cycle review.
+- Document the study folder workflow and generate example CSVs from the notebook.
 
 ### Fixed
 
@@ -24,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Show how to launch Dash and replay saved review decisions in the example notebook.
+
+- Add a reproducible screenshot of the Dash demo to the README.
+
+- Open native LabChart `.adicht` recordings in Dash via an optional local
+  `adichtion` executable, with channel unit checks and source provenance.
 - Expired minute ventilation and inspired/expired volume comparison per cycle.
 - Per-condition effort summaries with metric-specific counts and covered durations.
 - Explicit protocol windows and phase-normalized waveforms with mean, SD and counts.

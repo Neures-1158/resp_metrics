@@ -14,7 +14,7 @@ ventilation, respiratory effort, and, for suitable recordings, ventilator mechan
 Breath timing comes from the inspiration and expiration markers you place after
 reviewing the traces. Every result can be traced back to the marked cycle.
 
-[Quick start](#quick-start) · [Example notebook](examples/example_notebook.ipynb) · [Metric definitions](docs/metrics.md) · [Contribute](#contribute)
+[Quick start](#quick-start) · [Command line](#command-line) · [Example notebook](examples/example_notebook.ipynb) · [Metric definitions](docs/metrics.md) · [Contribute](#contribute)
 
 ![Respiratory flow for one spontaneous breath, with negative flow during inspiration and positive flow during expiration.](img/annotated-breath.png)
 
@@ -36,7 +36,39 @@ source .venv/bin/activate
 
 On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`.
 
-Run this Python example from the repository root.
+### Command line
+
+From the repository root, install the checkout with `uv pip install -e ".[review]"`
+to use the review command. To count flagged breaths in the demo directly in the
+terminal, run:
+
+```bash
+resp-metrics-review --demo pressures --review none
+```
+
+This prints the flagged and total breath counts by block. Use `--review flagged`
+to open Dash on flagged breaths, or `--review all` for the full review.
+Replace `--demo pressures` with a recording path and its channel options to use
+your own file. [Review command and options](docs/review.md)
+
+To export analysis tables from the terminal, run the batch command with a
+recording manifest. A manifest can list one recording or an entire study.
+The batch command is also available with the base installation.
+
+```bash
+resp-metrics-batch examples/batch/recordings.csv \
+  --config examples/batch/analysis.json \
+  --output output/batch
+```
+
+Each batch run writes analysis CSVs, a summary and a per-recording log. Include
+saved review files in the manifest to apply manual decisions to the results.
+[Batch manifest and options](docs/batch.md)
+
+### Python and Jupyter
+
+For interactive exploration or custom analysis, run this Python example from the
+repository root.
 
 ```python
 from resp_metrics import compute_from_labchart
@@ -59,9 +91,8 @@ print(breaths[columns].head(3).round(2).to_string(index=False))
 | 2 | 16.39 | 0.33 | 0.34 | 5.35 |
 | 3 | 17.05 | 0.31 | 0.32 | 5.23 |
 
-The [example notebook](examples/example_notebook.ipynb) walks through spontaneous
-breathing, loaded breathing with respiratory pressure measurements, and mechanical
-ventilation. It plots the traces and markers and shows how to review outliers.
+The [example notebook](examples/example_notebook.ipynb) uses one loaded-breathing recording to demonstrate breath-by-breath analysis,
+block summaries, visual review in Dash, and CSV export.
 
 ## What you can measure
 
@@ -73,16 +104,19 @@ ventilation. It plots the traces and markers and shows how to review outliers.
   support pressure swings, pressure–time products, and diaphragm and abdominal
   tension–time indices. Oesophageal pressure and flow support a work-of-breathing
   estimate. [Inputs and definitions](#respiratory-effort-pes--pga--pdi)
-- **Ventilator mechanics (experimental).** With positive inspiratory flow and an
-  airway pressure channel, set `mechanically_ventilated=True` to estimate PEEP,
-  peak and plateau pressure, driving pressure, compliance, resistance, and mean
-  airway pressure. [Requirements and limitations](docs/metrics.md#ventilator-mechanics-experimental)
+- **Ventilator mechanics (experimental).** With an airway pressure channel, set
+  `mechanically_ventilated=True` to estimate PEEP, peak and plateau pressure,
+  driving pressure, compliance, resistance, and mean airway pressure. Override
+  the default positive inspiratory flow convention with
+  `inspiratory_flow_positive=False` if needed.
+  [Requirements and limitations](docs/metrics.md#ventilator-mechanics-experimental)
 
 ### Respiratory effort (Pes / Pga / Pdi)
 
 Supply `pes_col` to enable effort metrics and add `pga_col` for gastric metrics.
 Supply `pdi_col` for a recorded Pdi channel or let the package derive Pdi from
-`Pga − Pes`. The [effort metric definitions](docs/metrics.md#respiratory-effort)
+`Pga − Pes`. Baseline-referenced pressure metrics use the sample nearest
+`INSPI` by default. The [effort metric definitions](docs/metrics.md#respiratory-effort)
 give the reference pressures, integration windows, and quality flag.
 
 ## Export from LabChart
@@ -100,14 +134,43 @@ Timestamps are in seconds from the first sample of each block. Account for that
 offset when comparing the output with a LabChart display that starts at a negative
 time. LabChart text files are read with [labchart_parser](https://github.com/Neures-1158/labchart_txt_parser).
 
+## Organize a study
+
+Keep recordings and results in a study folder outside the software checkout.
+The example below uses study-relative paths. Run commands from that folder.
+
+```text
+study/
+  data/          # Original LabChart recordings or TXT exports
+  reviews/       # One review JSON per recording and set of analysis settings
+  recordings.csv # Optional batch manifest
+  output/        # Batch results and exported tables
+```
+
+With the `review` extra installed, start Dash with the recording and channel
+names. Use stable recording identifiers in the review filenames.
+
+```bash
+resp-metrics-review data/session01.txt --flow-col flow --pes-col Pes \
+  --review flagged --review-file reviews/session01.review.json
+```
+
+Open the local address printed by the command. Dash opens one recording per
+launch. A new recording is selected by launching the command with its path.
+Use **Save review** to persist the decisions, or **Export retained breaths
+(CSV)** for a table of the current block. For reproducible bulk output, list the
+recordings and their review files in the manifest and run the batch command.
+[Dash guide](docs/review.md) · [Batch guide](docs/batch.md)
+
+![Dash review of the public pressure example, with the block overview, synchronized signals and block summary.](img/dash-review.png)
+
 ## Working with the results
 
 `result["cycles"]` contains the marker timestamps. `result["ventilatory"]`
 contains the per-breath measurements, with additional `effort` and `ventilator`
 tables available when requested. Use `block=None` to process all blocks and
-`output_dir="results"` to save a CSV per table and block in a unique execution folder.
-The folder is returned as `result["run_dir"]` and includes `manifest.json`.
-[Example CSVs](examples/output)
+`output_dir="results"` to save a CSV per table and block.
+The [example notebook](examples/example_notebook.ipynb) exports cycle, ventilation, and effort tables for the loaded-breathing demo.
 
 For a period summary, calculate breathing frequency and minute ventilation from
 the total time and volume of the included breaths.
@@ -129,63 +192,7 @@ The lead maintainer is Damien Bachasson.
 If you use `resp_metrics` in a publication, cite the software repository and
 report the commit SHA used for the analysis.
 
-> Bachasson, D. _resp_metrics_ [Computer software].
+> Bachasson, D. _resp_metrics [Computer software].
 > [Neures-1158/resp_metrics](https://github.com/Neures-1158/resp_metrics).
 
 Released under the [MIT license](LICENSE).
-
-
-## Review and summarise an analysis
-
-`result["qc"]` lists annotations to review with LabChart and block-relative
-timestamps. `result["qc_summary"]` gives counts per block, including incomplete
-cycles and available quality flags. For a multi-block call, these are dictionaries
-indexed by block.
-
-```python
-from resp_metrics import summarize_cycles
-
-print(result["qc_summary"])
-print(summarize_cycles(result["ventilatory"]))
-```
-
-Add a `condition` column to selected breaths and use
-`summarize_cycles(breaths, by="condition")` for grouped summaries.
-Counts, covered durations, BF and VE use the supplied rows. The researcher
-chooses exclusions explicitly. [Migration and provenance](docs/migration.md)
-
-## Numerical references
-
-Three cycles from the distributed recordings have independent decimal
-calculations using raw samples and the Python standard library.
-[Reference calculations](scripts/reference_cycles.py) · [Expected results](docs/references.md)
-
-
-## Local review proof of concept
-
-Install the optional interface from a checkout and launch an included recording.
-
-```bash
-uv pip install -e ".[review]"
-resp-metrics-review --demo pressures
-```
-
-Open <http://127.0.0.1:8050>. Select a cycle, inspect synchronized signals and
-pressure integration windows, and accept or exclude it with a reason. Save the
-review to resume it later. The summary updates from the retained cycles.
-[Usage and current limits](docs/review.md)
-
-
-## Experimental protocols and series
-
-Summaries now include expired ventilation, available effort rates per minute,
-work estimates per litre and descriptive pressure statistics. Use
-`assign_conditions()` for complete breaths inside protocol windows and
-`average_cycles()` for phase-normalized means and dispersion.
-[Definitions and Python examples](docs/analysis.md)
-
-```bash
-resp-metrics-batch examples/batch/recordings.csv --config examples/batch/analysis.json --template-channel Flow --output output/batch
-```
-
-[Batch inputs, outputs and replaying saved reviews](docs/batch.md)

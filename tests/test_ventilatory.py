@@ -535,12 +535,13 @@ class TestVentilatoryPressureSwingAndMean:
         return df, cycles
 
     def test_swing_and_mean_values(self):
-        """An 8 cmH2O drop held 1.0 s gives dPmo = 8 and Pmo_mean = -8."""
+        """A drop already present at INSPI gives zero swing relative to onset."""
         df, cycles = self._pressure_cycle()
         row = ventilatory_from_cycles(
             df, cycles, flow_col="Flow", flow_unit="L/s", pressure_col="Paw"
         ).iloc[0]
-        assert row["dPmo"] == pytest.approx(8.0, rel=1e-2)
+        assert row["dPmo"] == 0
+        assert row["PTP"] == 0
         assert row["Pmo_mean"] == pytest.approx(-8.0, rel=1e-2)
 
     def test_mean_is_absolute_swing_is_referenced(self):

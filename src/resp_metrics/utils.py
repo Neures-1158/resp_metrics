@@ -147,7 +147,8 @@ def _baseline_before(
     t_onset : float
         Inspiration onset time (s).
     window : float
-        Window duration (s) before ``t_onset`` used for the median.
+        Window duration (s) before ``t_onset`` used for the median. Zero uses
+        the nearest onset sample.
     i_onset : int
         Index of ``t_onset`` in ``t``, used as a fallback when the window
         contains no sample.
@@ -166,6 +167,8 @@ def _baseline_before(
     >>> _baseline_before(t, sig, 0.2, 0.2, 2)
     2.0
     """
+    if window == 0:
+        return float(sig[i_onset])
     t0 = max(t[0], t_onset - window)
     mask = (t >= t0) & (t < t_onset)
     if np.any(mask):

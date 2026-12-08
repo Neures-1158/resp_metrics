@@ -101,7 +101,28 @@ def test_plot_windows_and_envelope(recording):
     corrected = cycle_figure(recording, 1, 7, ["Pga"], "nadir")
     assert len([trace for trace in corrected.data if trace.fill == "tonexty"]) == 2
     assert cycle_figure(recording, 1, None, []).layout.annotations
-    assert overview_figure(recording, 1, 7).data
+    overview = overview_figure(
+        recording,
+        1,
+        7,
+        flagged={7: "Pdi at INSPI is below the quality threshold."},
+    )
+    assert "Pdi at INSPI" in overview.data[-1].customdata[0]
+    inspirations = recording.result["cycles"][1]
+    bands = [shape for shape in overview.layout.shapes if shape.type == "rect"]
+    assert [(shape.x0, shape.x1) for shape in bands[:-1]] == list(
+        zip(inspirations["t_inspi"], inspirations["t_expi"], strict=True)
+    )
+    selected = recording.cycles["1:7"]
+    assert (bands[-1].x0, bands[-1].x1) == (
+        selected["t_inspi"],
+        selected["t_next_inspi"],
+    )
+    quality = [shape for shape in overview.layout.shapes if shape.y0 == 0.05]
+    assert len(quality) == len(inspirations)
+    assert [(shape.x0, shape.x1) for shape in quality if shape.line.width == 5] == [
+        (selected["t_inspi"], selected["t_next_inspi"])
+    ]
     values = np.zeros(50000)
     values[173] = 100
     values[228] = -100
@@ -135,20 +156,30 @@ def invoke(app, output, inputs, state=None, changed=None):
     return response.json["response"]
 
 
-def test_dash_selection_save_reload_export(recording, tmp_path):
+def test_dash_selection_save_reload_export(recording, tmp_path, monkeypatch):
     path = tmp_path / "review.json"
     app = create_app(recording, path)
     client = app.server.test_client()
     assert client.get("/").status_code == 200
     assert client.get("/_dash-layout").status_code == 200
     assert client.get("/assets/review.css").status_code == 200
-    changed = invoke(app, "channels.options", [("block", "value", 1)])
+    changed = invoke(
+        app,
+        "channels.options",
+        [("block", "value", 1)],
+        [
+            ("cycle-filter", "value", "all"),
+            ("cycle-order", "value", "time"),
+            ("review-state", "data", recording.load(path)),
+        ],
+    )
     assert changed["cycle"]["data"] == 1
     state = recording.load(path)
     buttons = [
         (k, "n_clicks", 1)
         for k in (
             "accept-cycle",
+            "accept-pending",
             "exclude-cycle",
             "reset-cycle",
             "save-review",
@@ -156,7 +187,7 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
         )
     ]
 
-    def decision(trigger, reason="swallow"):
+    def decision(trigger, reason="swallow", selection="all"):
         return invoke(
             app,
             "review-state.data",
@@ -166,6 +197,8 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
                 ("cycle", "data", 7),
                 ("reason", "value", reason),
                 ("review-state", "data", state),
+                ("cycle-filter", "value", selection),
+                ("cycle-order", "value", "time"),
             ],
             trigger + ".n_clicks",
         )
@@ -173,15 +206,34 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
     assert (
         "requires a reason" in decision("exclude-cycle", "")["save-status"]["children"]
     )
-    state = decision("exclude-cycle")["review-state"]["data"]
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "resp_metrics.review._flag",
+            lambda row: "Suspect" if row["n_cycle"] in (7, 9) else "",
+        )
+        result = decision("exclude-cycle", selection="flagged")
+        assert result["cycle"]["data"] == 9
+        state["decisions"]["1:9"] = {"status": "accepted"}
+        assert decision("accept-cycle", selection="flagged")["cycle"]["data"] == 9
+        del state["decisions"]["1:9"]
+        rejected = decision("exclude-cycle", "", selection="flagged")
+        assert "cycle" not in rejected
+    state = result["review-state"]["data"]
     assert state["decisions"]["1:7"]["status"] == "excluded"
+    bulk = decision("accept-pending", selection="flagged")["review-state"]["data"]
+    assert bulk["decisions"]["1:7"] == state["decisions"]["1:7"]
+    assert len(bulk["decisions"]) == len(recording.result["cycles"][1])
+    assert all(
+        item["status"] == "accepted"
+        for key, item in bulk["decisions"].items()
+        if key != "1:7"
+    )
     summary = invoke(
         app,
         "summary.children",
         [
             ("review-state", "data", state),
             ("block", "value", 1),
-            ("pga-reference", "value", "baseline"),
         ],
     )
     assert "1 excluded" in summary["selection-count"]["children"]
@@ -214,7 +266,6 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
             ("block", "value", 1),
             ("cycle", "data", 7),
             ("channels", "value", ["Flow", "Pes", "Pga", "Pdi"]),
-            ("pga-reference", "value", "nadir"),
             ("autoscale", "n_clicks", 0),
             ("trace-view", "value", "cycle"),
             ("review-state", "data", state),
@@ -227,7 +278,6 @@ def test_dash_selection_save_reload_export(recording, tmp_path):
         [
             ("block", "value", 1),
             ("cycle", "data", 7),
-            ("pga-reference", "value", "nadir"),
         ],
     )
     assert measures["measurements"]["children"]
@@ -282,6 +332,7 @@ def test_navigation_callback(recording, tmp_path):
         ("next", "n_clicks", 1),
         (pattern, "n_clicks", [0, 1]),
         ("overview", "clickData", {"points": [{"x": 37.0}]}),
+        ("cycle-filter", "value", "all"),
     ]
     state = [
         ("block", "value", 1),
@@ -297,7 +348,6 @@ def test_navigation_callback(recording, tmp_path):
     ]
     state.extend(
         [
-            ("cycle-filter", "value", "all"),
             ("cycle-order", "value", "time"),
             ("review-state", "data", {"decisions": {}}),
         ]
@@ -315,8 +365,19 @@ def test_navigation_callback(recording, tmp_path):
     )
     clicked = '{"index":7,"type":"choose-cycle"}.n_clicks'
     assert invoke(app, "cycle.data@", inputs, state, clicked)["cycle"]["data"] == 7
-    state[3] = ("cycle-filter", "value", "excluded")
-    state[5] = (
+    inputs[4] = ("cycle-filter", "value", "flagged")
+    flagged = recording.result["ventilatory"][1].index[
+        recording.result["ventilatory"][1]["pes_artifact"].fillna(False).astype(bool)
+    ]
+    expected = (
+        int(recording.result["ventilatory"][1].loc[flagged[0], "n_cycle"])
+        if len(flagged)
+        else None
+    )
+    filtered = invoke(app, "cycle.data@", inputs, state, "cycle-filter.value")
+    assert filtered["cycle"]["data"] == expected
+    inputs[4] = ("cycle-filter", "value", "excluded")
+    state[4] = (
         "review-state",
         "data",
         {"decisions": {"1:1": {"status": "excluded"}, "1:7": {"status": "excluded"}}},
@@ -351,14 +412,13 @@ def test_autoscale_callback_resets_both_axes_on_every_click(recording, tmp_path,
         ("block", "value", 1),
         ("cycle", "data", 7),
         ("channels", "value", ["Flow", "Pes"]),
-        ("pga-reference", "value", "baseline"),
         ("autoscale", "n_clicks", 0),
         ("trace-view", "value", view),
         ("review-state", "data", recording.load(tmp_path / "review.json")),
     ]
     initial = invoke(app, "signals.figure", inputs)["signals"]["figure"]["layout"]
     for clicks in (1, 2):
-        inputs[4] = ("autoscale", "n_clicks", clicks)
+        inputs[3] = ("autoscale", "n_clicks", clicks)
         scaled = invoke(app, "signals.figure", inputs, changed="autoscale.n_clicks")[
             "signals"
         ]["figure"]["layout"]
@@ -373,6 +433,10 @@ def test_autoscale_callback_resets_both_axes_on_every_click(recording, tmp_path,
 
 def test_channel_order_is_stable_when_toggled(recording):
     figure = cycle_figure(recording, 1, 7, ["Pdi", "Pes", "Pga", "Airway", "Flow"])
+    for trace in (trace for trace in figure.data if trace.type == "scattergl"):
+        assert trace.hovertemplate.count("%{x:") == 1
+        assert ("L/s" if trace.name == "Flow" else "cmH₂O") in trace.hovertemplate
+        assert trace.hovertemplate.endswith("<extra></extra>")
     names = [trace.name for trace in figure.data if trace.type == "scattergl"]
     assert names == ["Flow", "Pmo", "Pes", "Pga", "Pdi"]
 
@@ -401,7 +465,6 @@ def test_review_orders_repo_metrics_and_accepts_tti_maxima(monkeypatch, tmp_path
     inputs = [
         ("block", "value", 1),
         ("cycle", "data", 7),
-        ("pga-reference", "value", "nadir"),
     ]
     data = invoke(app, "measurements.children", inputs)
 
@@ -413,7 +476,7 @@ def test_review_orders_repo_metrics_and_accepts_tti_maxima(monkeypatch, tmp_path
             return [children] if node["type"] == kind else labels(children, kind)
         return []
 
-    names = labels(data["measurements"]["children"], "Dt")
+    names = labels(data["measurements"]["children"], "Abbr")
     assert names == [
         "BF",
         "VT",
@@ -423,11 +486,14 @@ def test_review_orders_repo_metrics_and_accepts_tti_maxima(monkeypatch, tmp_path
         "Ti",
         "Te",
         "Ti_Ttot",
+        "VT_Ti",
         "dPes",
         "dPdi",
+        "dPga",
         "dPga_corr",
         "PTPes",
         "PTPdi",
+        "PTPga",
         "PTPga_corr",
         "TTIdi",
         "dPga_exp",
@@ -437,9 +503,9 @@ def test_review_orders_repo_metrics_and_accepts_tti_maxima(monkeypatch, tmp_path
     report = invoke(
         app,
         "summary.children",
-        [("review-state", "data", {"decisions": {}}), inputs[0], inputs[2]],
+        [("review-state", "data", {"decisions": {}}), inputs[0]],
     )["summary"]["children"][0]
-    names = labels(report, "Span")
+    names = labels(report, "Abbr")
     assert names == [
         "BF",
         "VT_mean",
@@ -449,19 +515,23 @@ def test_review_orders_repo_metrics_and_accepts_tti_maxima(monkeypatch, tmp_path
         "Ti_mean",
         "Te_mean",
         "Ti_Ttot_mean",
+        "VT_Ti_mean",
         "dPes_mean",
         "dPdi_mean",
+        "dPga_mean",
         "dPga_corr_mean",
         "PTPes_per_min",
-        "PTPes_mean",
+        "PTPes_perbreath",
         "PTPdi_per_min",
-        "PTPdi_mean",
+        "PTPdi_perbreath",
+        "PTPga_per_min",
+        "PTPga_perbreath",
         "PTPga_corr_per_min",
-        "PTPga_corr_mean",
+        "PTPga_corr_perbreath",
         "TTIdi_mean",
         "dPga_exp_mean",
         "PTPga_exp_per_min",
-        "PTPga_exp_mean",
+        "PTPga_exp_perbreath",
         "TTIabd_mean",
     ]
 
@@ -477,7 +547,6 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
             ("block", "value", 1),
             ("cycle", "data", 7),
             ("channels", "value", ["Flow", "Pes"]),
-            ("pga-reference", "value", "baseline"),
             ("autoscale", "n_clicks", 0),
             ("trace-view", "value", "mean"),
             ("review-state", "data", state),
@@ -491,37 +560,19 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
         [
             ("review-state", "data", state),
             ("block", "value", 1),
-            ("pga-reference", "value", "baseline"),
         ],
     )
     groups = json.dumps(summary["summary"]["children"])
-    assert "PTPes_per_min" in groups and "PTPes_mean" in groups
-    assert "PTPga_exp_per_min" in groups and "PTPga_exp_mean" in groups
+    assert "PTPes_per_min" in groups and "PTPes_perbreath" in groups
+    assert "PTPga_exp_per_min" in groups and "PTPga_exp_perbreath" in groups
     assert '"children": "TTIdi_mean"' not in groups
     assert "43 cycles" in groups
     mode = invoke(
         app,
-        "review-view.hidden",
-        [
-            ("workspace-view", "value", "review"),
-            ("trace-view", "value", "mean"),
-            ("block", "value", 1),
-        ],
+        "review-sidebar.hidden",
+        [("trace-view", "value", "mean")],
     )
-    assert not mode["review-view"]["hidden"]
     assert mode["review-sidebar"]["hidden"] and mode["cycle-toolbar"]["hidden"]
-    assert mode["pga-settings"]["hidden"]
-    mode = invoke(
-        app,
-        "review-view.hidden",
-        [
-            ("workspace-view", "value", "summary"),
-            ("trace-view", "value", "cycle"),
-            ("block", "value", 1),
-        ],
-    )
-    assert mode["review-view"]["hidden"] and not mode["summary-view"]["hidden"]
-    assert not mode["pga-settings"]["hidden"]
     layout = app.server.test_client().get("/_dash-layout").json
 
     def ids(node):
@@ -538,3 +589,64 @@ def test_mean_view_and_new_summary_callback(recording, tmp_path):
         outputs = callback["output"]
         for output in outputs if isinstance(outputs, list) else [outputs]:
             assert output.component_id in present
+
+
+@pytest.mark.parametrize(
+    ("mode", "flagged", "expected_filter"),
+    [
+        ("none", True, None),
+        ("flagged", False, None),
+        ("flagged", True, "flagged"),
+        ("all", False, "all"),
+    ],
+)
+def test_terminal_review_modes(
+    recording, tmp_path, monkeypatch, capsys, mode, flagged, expected_filter
+):
+    monkeypatch.setattr(
+        "resp_metrics.review.ReviewData", lambda *args, **kwargs: recording
+    )
+    monkeypatch.setattr(
+        "resp_metrics.review._flag",
+        lambda row: "Suspect" if flagged and row["n_cycle"] == 7 else "",
+    )
+    apps = []
+    monkeypatch.setattr(
+        "resp_metrics.review.Dash.run", lambda app, **kwargs: apps.append(app)
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "resp-metrics-review",
+            str(recording.source),
+            "--review",
+            mode,
+            "--review-file",
+            str(tmp_path / "review.json"),
+        ],
+    )
+    main()
+    assert f"Block 1: {int(flagged)}/44 cycles flagged" in capsys.readouterr().out
+    if expected_filter is None:
+        assert not apps
+    else:
+        layout = apps[0].server.test_client().get("/_dash-layout").get_json()
+
+        def find_filter(node):
+            if isinstance(node, dict):
+                props = node.get("props", {})
+                if props.get("id") == "cycle-filter":
+                    return props["value"]
+                return find_filter(props.get("children"))
+            if isinstance(node, list):
+                return next(
+                    (
+                        value
+                        for child in node
+                        if (value := find_filter(child)) is not None
+                    ),
+                    None,
+                )
+            return None
+
+        assert find_filter(layout) == expected_filter

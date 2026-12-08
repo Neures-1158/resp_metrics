@@ -9,6 +9,7 @@ _DESCRIPTIVE = (
     "Ti",
     "Te",
     "Ti_Ttot",
+    "VT_Ti",
     "dPes",
     "dPga",
     "dPga_corr",
@@ -102,7 +103,7 @@ def summarize_cycles(breaths, by=None):
                 WOB_volume_L=litres,
                 WOB_volume_duration_s=valid["Ttot"].sum(),
             )
-        for flag in ("pes_artifact", "dP_fallback"):
+        for flag in ("pes_artifact", "plateau_missing"):
             if flag in frame:
                 row[flag + "_count"] = int(frame[flag].fillna(False).sum())
         if by is not None:

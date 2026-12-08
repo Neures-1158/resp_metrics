@@ -25,9 +25,9 @@ def test_public_reference_cycles():
     assert row["VE"] == pytest.approx(5.4747085838, abs=1e-9)
     press = compute_from_labchart(PRESS, flow_col="flow", pes_col="Pes", pga_col="Pga")
     row = press["effort"].set_index("n_cycle").loc[7]
-    assert row["dPes"] == pytest.approx(65.862558, abs=1e-5)
-    assert row["PTPes"] == pytest.approx(175.432482, abs=1e-5)
-    assert row["WOB"] == pytest.approx(3.051612, abs=1e-5)
+    assert row["dPes"] == pytest.approx(62.892570757, abs=1e-5)
+    assert row["PTPes"] == pytest.approx(164.894969115522, abs=1e-5)
+    assert row["WOB"] == pytest.approx(2.8994871624, abs=1e-5)
     mech = compute_from_labchart(
         MECH,
         flow_col="Flow",
@@ -40,12 +40,24 @@ def test_public_reference_cycles():
     assert row["VTe"] == pytest.approx(0.708057, abs=1e-6)
     assert row["Ppeak"] == pytest.approx(49.19904, abs=1e-5)
     assert pd.isna(row["Pplat"])
-    assert mech["ventilator"]["dP_fallback"].all()
+    assert mech["ventilator"]["plateau_missing"].all()
+    assert mech["ventilator"]["dP"].isna().all()
+    np.testing.assert_allclose(
+        mech["ventilator"]["Ppeak_minus_PEEP"],
+        mech["ventilator"]["Ppeak"] - mech["ventilator"]["PEEP"],
+    )
+    ventilation_only = compute_from_labchart(
+        MECH, flow_col="Flow", flow_unit="L/min", inspiratory_flow_positive=True
+    )
+    assert ventilation_only["ventilator"] is None
     with pytest.warns(RuntimeWarning, match="pressure_col"):
         fallback = compute_from_labchart(
             MECH, flow_col="Flow", flow_unit="L/min", mechanically_ventilated=True
         )
     for col in ("VT", "VTe", "BF", "VE", "PIF", "PEF"):
+        np.testing.assert_allclose(
+            ventilation_only["ventilatory"][col], mech["ventilatory"][col]
+        )
         np.testing.assert_allclose(
             fallback["ventilatory"][col], mech["ventilatory"][col]
         )

@@ -1,5 +1,7 @@
 """Plotly views over original samples and references emitted by the engine."""
 
+from html import escape
+
 import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -13,6 +15,26 @@ COLORS = {
     "Pga": "#ab6738",
     "Pdi": "#79578d",
 }
+
+
+_INSPI_COLOR = "#237b62"
+_EXPI_COLOR = "#c48b37"
+
+_HOVER_LABEL = dict(
+    bgcolor="#172b3b",
+    bordercolor="#172b3b",
+    font=dict(color="#ffffff", size=12),
+    align="left",
+)
+
+
+def _signal_hover(label, channel, position="Block time %{x:.3f} s", details=""):
+    unit = "L/s" if channel == "Flow" else "cmH₂O"
+    precision = 3 if channel == "Flow" else 2
+    return (
+        f"{position}<br>{escape(label)} <b>%{{y:.{precision}f}} {unit}</b>"
+        f"{details}<extra></extra>"
+    )
 
 
 def envelope_indices(values, limit=1800):
@@ -32,7 +54,8 @@ def envelope_indices(values, limit=1800):
     return np.unique(indices)
 
 
-def overview_figure(data, block, number):
+def overview_figure(data, block, number, *, flagged=None):
+    flagged = flagged or {}
     frame = data.frames[block]
     t, flow = frame["time_block"].to_numpy(), frame["Flow"].to_numpy()
     indices = envelope_indices(flow)
@@ -42,24 +65,105 @@ def overview_figure(data, block, number):
             y=flow[indices],
             mode="lines",
             line=dict(color=COLORS["Flow"], width=1),
-            hovertemplate="%{x:.3f} s · %{y:.3f} L/s<extra></extra>",
+            hovertemplate=_signal_hover("Flow", "Flow"),
         )
     )
-    if number is not None:
-        cycle = data.cycles[f"{block}:{number}"]
-        fig.add_vrect(
-            x0=cycle["t_inspi"],
-            x1=cycle["t_next_inspi"],
-            fillcolor="#176c64",
-            opacity=0.15,
+    cycles = data.result["cycles"][block]
+    selected = data.cycles.get(f"{block}:{number}")
+    shapes = [
+        dict(
+            type="rect",
+            xref="x",
+            yref="paper",
+            y0=0.16,
+            y1=1,
+            layer="below",
+            x0=cycle.t_inspi,
+            x1=cycle.t_expi,
+            fillcolor="rgba(35,123,98,0.10)",
             line_width=0,
+        )
+        for cycle in cycles.itertuples(index=False)
+    ]
+    if selected is not None:
+        shapes.append(
+            dict(
+                type="rect",
+                xref="x",
+                yref="paper",
+                y0=0.16,
+                y1=1,
+                layer="below",
+                x0=selected["t_inspi"],
+                x1=selected["t_next_inspi"],
+                fillcolor="rgba(35,90,135,0.18)",
+                line_width=1,
+                line_color="#235a87",
+            )
+        )
+    for times, color in (
+        (set(cycles["t_inspi"]) | set(cycles["t_next_inspi"]), _INSPI_COLOR),
+        (set(cycles["t_expi"]), _EXPI_COLOR),
+    ):
+        shapes.extend(
+            dict(
+                type="line",
+                xref="x",
+                yref="paper",
+                y0=0.16,
+                y1=1,
+                x0=time,
+                x1=time,
+                opacity=0.65,
+                line=dict(color=color, width=1),
+            )
+            for time in sorted(times)
+        )
+    shapes.extend(
+        dict(
+            type="line",
+            xref="x",
+            yref="paper",
+            y0=0.05,
+            y1=0.05,
+            x0=cycle.t_inspi,
+            x1=cycle.t_next_inspi,
+            line=dict(
+                color="#a4382b" if cycle.n_cycle in flagged else "#477381",
+                width=5 if cycle.n_cycle in flagged else 2,
+            ),
+        )
+        for cycle in cycles.itertuples(index=False)
+    )
+    flagged_cycles = cycles[cycles["n_cycle"].isin(flagged)]
+    if not flagged_cycles.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=(
+                    (flagged_cycles["t_inspi"] + flagged_cycles["t_next_inspi"]) / 2
+                ).to_list(),
+                y=[0.5] * len(flagged_cycles),
+                yaxis="y2",
+                mode="markers",
+                marker=dict(color="#a4382b", size=8, symbol="diamond"),
+                customdata=[
+                    f"<b>Cycle {n:02d} · Flagged</b><br>{flagged[n]}"
+                    for n in flagged_cycles["n_cycle"]
+                ],
+                hovertemplate="%{customdata}<extra></extra>",
+            )
         )
     fig.update_layout(
         template="plotly_white",
-        height=116,
-        margin=dict(l=50, r=20, t=8, b=30),
+        height=145,
+        shapes=shapes,
+        yaxis=dict(domain=[0.16, 1]),
+        yaxis2=dict(domain=[0, 0.10], range=[0, 1], visible=False, fixedrange=True),
+        margin=dict(l=50, r=20, t=8, b=40),
         showlegend=False,
         clickmode="event",
+        hovermode="closest",
+        hoverlabel=_HOVER_LABEL,
         uirevision=f"overview-{block}",
         font=dict(family="Arial", size=11, color="#52615c"),
         paper_bgcolor="rgba(0,0,0,0)",
@@ -100,7 +204,7 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
                 mode="lines",
                 name=label,
                 line=dict(color=COLORS[channel], width=1.25),
-                hovertemplate="%{x:.4f} s · %{y:.4f}<extra>" + label + "</extra>",
+                hovertemplate=_signal_hover(label, channel),
             ),
             row=row,
             col=1,
@@ -124,15 +228,16 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
                         row,
                     )
             else:
-                fig.add_vrect(
-                    x0=ref["baseline_start"],
-                    x1=ref["baseline_end"],
-                    fillcolor="#83938d",
-                    opacity=0.13,
-                    line_width=0,
-                    row=row,
-                    col=1,
-                )
+                if ref["baseline_start"] < ref["baseline_end"]:
+                    fig.add_vrect(
+                        x0=ref["baseline_start"],
+                        x1=ref["baseline_end"],
+                        fillcolor="#83938d",
+                        opacity=0.13,
+                        line_width=0,
+                        row=row,
+                        col=1,
+                    )
                 if np.isfinite(base):
                     fig.add_hline(
                         y=base,
@@ -154,9 +259,9 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
             zeroline=False,
         )
         for onset, label, color in (
-            (ti, "INSPI", "#237b62"),
-            (te, "EXPI", "#c48b37"),
-            (tn, "INSPI", "#237b62"),
+            (ti, "INSPI", _INSPI_COLOR),
+            (te, "EXPI", _EXPI_COLOR),
+            (tn, "INSPI", _INSPI_COLOR),
         ):
             fig.add_vline(x=onset, line_color=color, line_width=1, row=row, col=1)
             if row == 1:
@@ -176,7 +281,8 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
         margin=dict(l=75, r=20, t=24, b=38),
         font=dict(family="Arial", size=11, color="#52615c"),
         paper_bgcolor="rgba(0,0,0,0)",
-        hovermode="x unified",
+        hovermode="closest",
+        hoverlabel=_HOVER_LABEL,
         uirevision=f"cycle-{block}-{number}",
     )
     fig.update_xaxes(range=[float(t[lo]), float(t[hi - 1])], gridcolor="#edf1ef")
@@ -297,9 +403,9 @@ def mean_cycle_figure(data, block, channels, decisions):
                     name=label,
                     customdata=part["n"].to_numpy(),
                     line=dict(color=COLORS[channel], width=1.5),
-                    hovertemplate="Mean %{y:.3f} · n=%{customdata}<extra>"
-                    + label
-                    + "</extra>",
+                    hovertemplate=_signal_hover(
+                        label, channel, f"Mean · {phase}", "<br>%{customdata} breaths"
+                    ),
                 ),
                 row=row,
                 col=1,
@@ -317,6 +423,8 @@ def mean_cycle_figure(data, block, channels, decisions):
         margin=dict(l=75, r=20, t=24, b=38),
         paper_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Arial", size=11, color="#52615c"),
+        hovermode="closest",
+        hoverlabel=_HOVER_LABEL,
         uirevision=f"mean-{block}",
     )
     figure.update_xaxes(
