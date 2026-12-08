@@ -14,7 +14,7 @@ from pathlib import Path
 from labchart_parser import LabChartFile
 
 from ._adicht import adicht_metadata, export_adicht
-from ._labchart import decimal_compatible_path
+from ._labchart import decimal_compatible_path, header_units
 
 __all__ = ["guess_options", "inspect_recording"]
 
@@ -37,7 +37,7 @@ def _channels(lc):
     channels = {}
     for header in lc.metadata.get("blocks") or [{}]:
         titles = header.get("ChannelTitle", [])
-        units = header.get("UnitName", [])
+        units, _ = header_units(header)
         for index, title in enumerate(titles):
             unit = units[index].strip() if index < len(units) else ""
             unit = "" if unit == "*" else unit

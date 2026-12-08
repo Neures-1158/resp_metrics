@@ -21,22 +21,28 @@ def _normalize(unit):
     return unit.strip().lower().replace(" ", "").replace("₂", "2")
 
 
-def check_channel_units(block, channels, titles, units):
+def check_channel_units(block, channels, titles, units, sources=None):
     """Return unit diagnostics and raise for units the metrics cannot use.
 
     ``channels`` maps option names such as ``pes_col`` to channel titles.
     An undeclared unit is accepted as the expected one. An unknown unit is
-    reported as suspect.
+    reported as suspect. ``sources`` gives the header field of each unit.
     """
     diagnostics, errors = [], []
     for option, title in channels.items():
         if title is None or option not in _EXPECTED:
             continue
         expected, incompatible = _EXPECTED[option]
+        position = titles.index(title) if title in titles else None
         declared = (
-            units[titles.index(title)]
-            if title in titles and len(titles) == len(units)
+            units[position]
+            if position is not None and len(titles) == len(units)
             else ""
+        )
+        source = (
+            sources[position]
+            if sources and position is not None and position < len(sources)
+            else "UnitName"
         )
         unit = _normalize(declared)
         if unit in _UNDECLARED:
@@ -52,6 +58,7 @@ def check_channel_units(block, channels, titles, units):
             option=option,
             channel=title,
             declared=declared.strip(),
+            declared_from=source if declared.strip() else "",
             expected=expected,
             level=level,
         )

@@ -93,6 +93,14 @@ Every analysis checks the units declared in the recording header for the
 selected channels and the flow direction during each inspiration. The results
 are stored under `analysis.diagnostics` in each manifest.
 
+The unit comes from the `UnitName` line of the block header. LabChart often
+writes `*` there for a channel with a units conversion and gives the unit in
+the `Range` line instead, for example `11.88 cmH2O`. When `UnitName` is empty
+or `*`, the package uses the `Range` unit if it is a physical unit.
+A `Range` in volts describes the input amplifier, not the exported values, and
+leaves the unit undeclared. `declared_from` in the diagnostics records which
+line was used. The same rule gives the flow unit when `flow_unit` is omitted.
+
 | Check | Result | Effect |
 | --- | --- | --- |
 | Unit matches the expected one (L for volume, cmH₂O for pressures, mmHg for PetCO₂, % for SpO₂) | `ok` | None |

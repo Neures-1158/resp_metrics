@@ -27,7 +27,7 @@ import numpy as np
 from labchart_parser import LabChartFile
 
 from ._diagnostics import check_channel_units, check_flow_sign
-from ._labchart import decimal_compatible_path
+from ._labchart import decimal_compatible_path, header_units
 from .cycles import _cycles_with_quality
 from .utils import convert_flow_unit, nearest_idx
 from .ventilatory import ventilatory_from_cycles
@@ -578,8 +578,11 @@ def compute_from_labchart(
             if lc.metadata.get("blocks")
             else {}
         )
-        titles, units = header.get("ChannelTitle", []), header.get("UnitName", [])
-        unit_checks += check_channel_units(number, channel_options, titles, units)
+        titles = header.get("ChannelTitle", [])
+        units, unit_sources = header_units(header)
+        unit_checks += check_channel_units(
+            number, channel_options, titles, units, unit_sources
+        )
         declared = (
             units[titles.index(flow_col)]
             if flow_col in titles and len(titles) == len(units)

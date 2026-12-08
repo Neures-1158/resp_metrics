@@ -102,3 +102,33 @@ def test_batch_logs_diagnostic_warnings(tmp_path):
         (result["run_dir"] / log["run_dir"].iloc[1] / "manifest.json").read_text()
     )
     assert manifest["analysis"]["diagnostics"]["flow_sign"][0]["level"] == "suspect"
+
+
+@pytest.mark.parametrize(
+    "unit_name, range_text, unit, source",
+    [
+        ("L/s", "200.0 mV", "L/s", "UnitName"),
+        ("*", "11.88 cmH2O", "cmH2O", "Range"),
+        ("", "64.18 L/min", "L/min", "Range"),
+        ("*", "1,5 mmHg", "mmHg", "Range"),
+        ("*", "500.0 mV", "*", ""),
+        ("", "10.000 V", "", ""),
+        ("*", "1.1000 ", "*", ""),
+    ],
+)
+def test_header_units_fall_back_to_physical_range_units(
+    unit_name, range_text, unit, source
+):
+    from resp_metrics._labchart import header_units
+
+    header = dict(ChannelTitle=["X"], UnitName=[unit_name], Range=[range_text])
+    assert header_units(header) == ([unit], [source])
+
+
+def test_range_units_are_checked_and_traced():
+    (check,) = check_channel_units(
+        1, dict(pes_col="Pes"), ["Pes"], ["cmH2O"], ["Range"]
+    )
+    assert (check["level"], check["declared_from"]) == ("ok", "Range")
+    with pytest.raises(ValueError, match="declared in 'mmHg'"):
+        check_channel_units(1, dict(pes_col="Pes"), ["Pes"], ["mmHg"], ["Range"])

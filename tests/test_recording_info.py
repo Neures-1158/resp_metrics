@@ -10,7 +10,8 @@ DATA = Path(__file__).resolve().parents[1] / "examples" / "data"
 def test_inspect_reads_channels_units_and_markers():
     info = inspect_recording(DATA / "labchart_file_pressures.example.txt")
     channels = {item["name"]: item["unit"] for item in info["channels"]}
-    assert channels["flow"] == "L/s" and channels["Pes"] == ""
+    assert channels["flow"] == "L/s" and channels["Pes"] == "cmH2O"
+    assert channels["Stim"] == ""
     assert info["comments"][0] == dict(label="EXPI", count=46)
     assert info["guesses"] == dict(
         flow_col="flow",

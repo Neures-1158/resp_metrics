@@ -57,3 +57,35 @@ def decimal_compatible_path(path):
                     converted for _, converted in _normalised_lines(original)
                 )
             yield normalised
+
+
+_VOLTAGE = {"v", "mv", "uv", "µv", "kv"}
+_RANGE = re.compile(r"^\s*[-+]?\d+(?:[.,]\d+)?\s*(?P<unit>\S.*?)?\s*$")
+
+
+def header_units(header):
+    """Return the unit and its header field for each channel of a block.
+
+    ``UnitName`` is used when declared. When it is empty or ``*``, the unit of
+    the ``Range`` field is used if it is a physical unit. A range in volts
+    describes the input amplifier, not the exported values, so it is ignored.
+    """
+    titles = header.get("ChannelTitle", [])
+    names = header.get("UnitName", [])
+    ranges = header.get("Range", [])
+    units, sources = [], []
+    for index in range(len(titles)):
+        name = names[index].strip() if index < len(names) else ""
+        if name not in ("", "*"):
+            units.append(name)
+            sources.append("UnitName")
+            continue
+        match = _RANGE.match(ranges[index]) if index < len(ranges) else None
+        unit = (match["unit"] or "").strip() if match else ""
+        if unit and unit.lower() not in _VOLTAGE:
+            units.append(unit)
+            sources.append("Range")
+        else:
+            units.append(name)
+            sources.append("")
+    return units, sources
