@@ -74,6 +74,24 @@ A condition with no complete retained cycle appears with zero counts and missing
 rates. Retained cycles outside windows remain visible in the retained CSV and
 in the unassigned count. They do not enter a window's summary or template.
 
+## Channel unit and flow sign checks
+
+Every analysis checks the units declared in the recording header for the
+selected channels and the flow direction during each inspiration. The results
+are stored under `analysis.diagnostics` in each manifest.
+
+| Check | Result | Effect |
+| --- | --- | --- |
+| Unit matches the expected one (L for volume, cmH₂O for pressures, mmHg for PetCO₂, % for SpO₂) | `ok` | None |
+| No unit declared (`*` or empty) | `undeclared` | Expected unit assumed |
+| Same quantity in a unit the package does not convert, such as mmHg or kPa for a pressure, kPa or % for PetCO₂, mL for volume | `incompatible` | The record fails with an error naming the channel |
+| Unknown unit, such as V | `suspect` | Analysis continues with a warning |
+| Mean flow between `INSPI` and `EXPI` has the opposite sign to the convention in more than half of the inspirations | `suspect` | Analysis continues with a warning |
+
+Suspect results appear in the `warnings` column of `batch_log.csv`. A flow sign
+warning usually means that `inspiratory_flow_positive` or
+`mechanically_ventilated` does not match the recording.
+
 ```python
 from resp_metrics.batch import compute_batch
 

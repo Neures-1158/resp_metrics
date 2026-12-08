@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pandas as pd
 
+from ._diagnostics import describe
 from .export import save_run
 from .protocol import assign_conditions
 from .review_data import ReviewData
@@ -84,6 +85,7 @@ def compute_batch(
                 source=str(record["source"]),
                 status="error",
                 error="",
+                warnings="",
                 run_dir="",
             )
             try:
@@ -222,6 +224,9 @@ def compute_batch(
                 )
                 counts = {key: int(qc[key].sum()) for key in _QC_COUNTS}
                 log.update(counts)
+                log["warnings"] = "; ".join(
+                    describe(data.result["analysis"]["diagnostics"])
+                )
                 if n_total == 0:
                     log["error"] = _empty_reason(counts, data.result["analysis"])
                 log.update(
@@ -275,7 +280,11 @@ def main():
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(result["run_dir"])
-    print(result["log"][["record_id", "status", "error"]].to_string(index=False))
+    print(
+        result["log"][["record_id", "status", "error", "warnings"]].to_string(
+            index=False
+        )
+    )
     if result["log"]["status"].isin(["error", "empty"]).any():
         raise SystemExit(1)
 

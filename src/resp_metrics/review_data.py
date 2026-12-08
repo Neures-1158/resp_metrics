@@ -130,9 +130,13 @@ class ReviewData:
             for row in self.result["cycles"][block].to_dict("records"):
                 self.cycles[cycle_key(block, row["n_cycle"])] = row
         markers = list(self.cycles.values())
-        signature = dict(
-            source_sha256=checksum, analysis=self.result["analysis"], cycles=markers
-        )
+        # Diagnostics derive from the source and settings already fingerprinted.
+        analysis = {
+            key: value
+            for key, value in self.result["analysis"].items()
+            if key != "diagnostics"
+        }
+        signature = dict(source_sha256=checksum, analysis=analysis, cycles=markers)
         self.fingerprint = hashlib.sha256(
             json.dumps(signature, sort_keys=True, allow_nan=False).encode()
         ).hexdigest()

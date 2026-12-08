@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from dash import ALL, Dash, Input, Output, State, ctx, dcc, html, no_update
 
+from ._diagnostics import describe
 from .review_data import ReviewData, cycle_key
 from .review_plot import (
     autoscale_figure,
@@ -1284,6 +1285,21 @@ def main():
     )
     try:
         data = ReviewData(source, adichtion=args.adichtion, **options)
+        parameters = data.result["analysis"]["parameters"]
+        print(
+            "Settings: "
+            + ", ".join(
+                f"{key}={value}"
+                for key, value in parameters.items()
+                if key.endswith(("_col", "_label", "_unit", "_positive"))
+                or key == "mechanically_ventilated"
+                if value is not None
+            )
+        )
+        for block, unit in data.result["analysis"]["units"].items():
+            print(f"Block {block}: flow in {unit['used']} ({unit['source']})")
+        for line in describe(data.result["analysis"]["diagnostics"]):
+            print(f"Warning: {line}")
         flagged_blocks = []
         for block in data.blocks:
             cycles = data.result["ventilatory"][block]

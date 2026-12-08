@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from labchart_parser import LabChartFile
 
+from ._diagnostics import check_channel_units, check_flow_sign
 from ._labchart import decimal_compatible_path
 from .cycles import _cycles_with_quality
 from .utils import convert_flow_unit, nearest_idx
@@ -464,7 +465,8 @@ def compute_from_labchart(
         }
         All output DataFrames include leading ``block_name`` and ``block`` columns.
         Additional keys are ``qc`` (timestamped annotation events),
-        ``qc_summary`` (per-block counts), ``analysis`` (effective settings),
+        ``qc_summary`` (per-block counts), ``analysis`` (effective settings
+        and channel unit and flow sign diagnostics),
         and ``run_dir`` (published export directory, or None).
         QC tables follow the same single/multi-block structure as metric tables.
     """
@@ -488,6 +490,16 @@ def compute_from_labchart(
         raise ValueError(f"Select distinct available blocks: {lc.blocks}")
     resolved = {}
     unit_details = {}
+    unit_checks = []
+    channel_options = dict(
+        volume_col=volume_col,
+        pressure_col=pressure_col,
+        pes_col=pes_col,
+        pga_col=pga_col,
+        pdi_col=pdi_col,
+        petco2_col=petco2_col,
+        spo2_col=spo2_col,
+    )
     for number in selected:
         frame = lc.get_block_df(number)
         for channel in (
@@ -512,6 +524,7 @@ def compute_from_labchart(
             else {}
         )
         titles, units = header.get("ChannelTitle", []), header.get("UnitName", [])
+        unit_checks += check_channel_units(number, channel_options, titles, units)
         declared = (
             units[titles.index(flow_col)]
             if flow_col in titles and len(titles) == len(units)
@@ -573,6 +586,37 @@ def compute_from_labchart(
             expi_label=expi_label,
             block_name=(block_names or {}).get(number, f"Block {number}"),
         )
+    inspiratory_positive = (
+        mechanically_ventilated
+        if inspiratory_flow_positive is None
+        else inspiratory_flow_positive
+    )
+    sign_checks = []
+    for number in selected:
+        check = check_flow_sign(
+            number,
+            lc.get_block_df(number),
+            results[number]["cycles"],
+            flow_col,
+            inspiratory_positive,
+        )
+        sign_checks.append(check)
+        if check["level"] == "suspect":
+            warnings.warn(
+                f"Block {number}: mean flow has the opposite sign in "
+                f"{check['n_opposite']}/{check['n_checked']} inspirations; "
+                "check inspiratory_flow_positive",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+    for check in unit_checks:
+        if check["level"] == "suspect":
+            warnings.warn(
+                f"Block {check['block']}: {check['option']} {check['channel']!r} "
+                f"declared in {check['declared']!r}, expected {check['expected']}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
     keys = ("cycles", "ventilatory", "ventilator", "effort", "qc", "qc_summary")
     result = {"meta": lc.metadata}
     for key in keys:
@@ -610,7 +654,10 @@ def compute_from_labchart(
     if inspiratory_flow_positive is not None:
         parameters["inspiratory_flow_positive"] = inspiratory_flow_positive
     result["analysis"] = dict(
-        parameters=parameters, blocks=selected, units=unit_details
+        parameters=parameters,
+        blocks=selected,
+        units=unit_details,
+        diagnostics=dict(channel_units=unit_checks, flow_sign=sign_checks),
     )
     result["run_dir"] = None
     if output_dir is not None:

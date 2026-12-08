@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Check declared channel units and the inspiratory flow sign in every analysis.
+  Units the package does not convert raise an error, unknown units and an
+  inverted flow convention raise a warning, and all results are stored in the
+  manifest. The batch log gains a `warnings` column and the review CLI prints
+  the effective settings at launch.
+
 - Accept custom inspiration and expiration comment labels in the review CLI with
   `--insp-label` and `--expi-label`.
 
