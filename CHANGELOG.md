@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Accept the batch JSON configuration in the review CLI with a repeatable
+  `--config`. Files apply in order and command-line options take precedence.
+  Unknown option keys are rejected in both commands with the accepted list.
+
 - Stop the review CLI with the marker counts and rejection reasons when no
   complete cycle is found, instead of opening an empty review.
 

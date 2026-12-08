@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import tempfile
 from pathlib import Path
@@ -11,13 +12,35 @@ from uuid import uuid4
 import pandas as pd
 
 from ._diagnostics import describe, empty_reason, marker_counts
+from .api import compute_from_labchart
 from .export import save_run
 from .protocol import assign_conditions
 from .review_data import ReviewData
 from .summary import summarize_cycles
 from .templates import average_cycles
 
-__all__ = ["compute_batch"]
+__all__ = ["compute_batch", "read_options"]
+
+
+def read_options(path):
+    """Read a JSON object of analysis options shared by batch and review."""
+    path = Path(path)
+    try:
+        options = json.loads(path.read_text())
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path} is not valid JSON: {exc}") from exc
+    if not isinstance(options, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    if {"output_dir", "output_prefix"} & options.keys():
+        raise ValueError("Analysis options cannot set output_dir or output_prefix")
+    allowed = set(inspect.signature(compute_from_labchart).parameters) - {"path"}
+    unknown = sorted(options.keys() - allowed)
+    if unknown:
+        raise ValueError(
+            f"{path}: unknown analysis options {unknown}. "
+            f"Use {sorted(allowed - {'output_dir', 'output_prefix'})}"
+        )
+    return options
 
 
 def compute_batch(
@@ -73,10 +96,7 @@ def compute_batch(
                     raise ValueError("Source, participant and session must be nonempty")
                 kwargs = dict(options or {})
                 if record.get("options_file"):
-                    override = json.loads((base / record["options_file"]).read_text())
-                    if not isinstance(override, dict):
-                        raise ValueError("options_file must contain a JSON object")
-                    kwargs.update(override)
+                    kwargs.update(read_options(base / record["options_file"]))
                 if {"output_dir", "output_prefix"} & kwargs.keys():
                     raise ValueError(
                         "Batch analysis controls its own output directories"
@@ -244,7 +264,7 @@ def main():
     parser.add_argument("--points-per-phase", type=int, default=101)
     args = parser.parse_args()
     try:
-        options = json.loads(args.config.read_text()) if args.config else {}
+        options = read_options(args.config) if args.config else {}
         result = compute_batch(
             args.records,
             options=options,

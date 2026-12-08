@@ -31,6 +31,10 @@ example for an export with flow, mouth pressure, PetCO2 and two VAS channels.
 }
 ```
 
+Use the same files with `resp-metrics-review --config` to review the recordings
+with identical settings. See [Reuse the batch configuration](review.md#reuse-the-batch-configuration).
+Unknown keys stop the record with an error listing the accepted options.
+
 Include only optional channels present in the recording. For a saturation
 channel, add `"spo2_col": "SpO2"` using its actual name. Set `insp_label` and
 `expi_label` to match your annotations. The defaults are `INSPI` and `EXPI`.

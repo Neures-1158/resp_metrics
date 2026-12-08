@@ -2,14 +2,17 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 import pytest
 
 pytest.importorskip("dash")
 pytest.importorskip("plotly")
 
 from resp_metrics import effort_from_cycles  # noqa: E402
+from resp_metrics.batch import compute_batch, read_options  # noqa: E402
 from resp_metrics.review import create_app, main  # noqa: E402
 from resp_metrics.review_data import ReviewData  # noqa: E402
 from resp_metrics.review_plot import (  # noqa: E402
@@ -462,6 +465,83 @@ def test_review_cli_accepts_custom_marker_labels(monkeypatch, tmp_path, capsys):
     )
     main()
     assert "/11 cycles flagged" in capsys.readouterr().out
+
+
+def test_review_cli_reuses_batch_configuration(monkeypatch, tmp_path, capsys):
+    data_dir = Path(__file__).resolve().parents[1] / "examples" / "data"
+    source = tmp_path / "custom.txt"
+    source.write_text(
+        (data_dir / "labchart_file_vs.example.txt").read_text().replace("INSPI", "I")
+    )
+    common = tmp_path / "common.json"
+    common.write_text(json.dumps(dict(flow_col="Flow", insp_label="WRONG")))
+    specific = tmp_path / "specific.json"
+    specific.write_text(json.dumps(dict(insp_label="I", pressure_col="Pressure")))
+    created = []
+    monkeypatch.setattr(
+        "resp_metrics.review.create_app",
+        lambda data, review_file, **_: created.append((data, review_file))
+        or SimpleNamespace(run=lambda **_: None),
+    )
+    review_file = tmp_path / "review.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "resp-metrics-review",
+            str(source),
+            "--config",
+            str(common),
+            "--config",
+            str(specific),
+            "--inspiratory-flow",
+            "negative",
+            "--review-file",
+            str(review_file),
+        ],
+    )
+    main()
+    ((data, _),) = created
+    parameters = data.result["analysis"]["parameters"]
+    assert parameters["insp_label"] == "I"
+    assert parameters["pressure_col"] == "Pressure"
+    assert parameters["inspiratory_flow_positive"] is False
+    assert "insp_label=I" in capsys.readouterr().out
+
+    # A review saved from Dash replays in a batch using the same option files.
+    state = data.load(review_file)
+    state["decisions"]["1:1"] = dict(status="excluded", reason="artefact")
+    data.save(review_file, state)
+    records = pd.DataFrame(
+        [
+            dict(
+                source=str(source),
+                participant="P",
+                session="S",
+                options_file=str(specific),
+                review_file=str(review_file),
+            )
+        ]
+    )
+    batch = compute_batch(
+        records,
+        options=dict(read_options(common), inspiratory_flow_positive=False),
+        output_dir=tmp_path / "out",
+    )
+    log = batch["log"].iloc[0]
+    assert log["status"] == "success", log["error"]
+    assert (log["n_total"], log["n_excluded"]) == (11, 1)
+
+
+def test_review_cli_rejects_unknown_configuration_keys(monkeypatch, tmp_path, capsys):
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps(dict(flow_column="Flow")))
+    monkeypatch.setattr(
+        "sys.argv",
+        ["resp-metrics-review", "--demo", "spontaneous", "--config", str(config)],
+    )
+    with pytest.raises(SystemExit):
+        main()
+    assert "unknown analysis options ['flow_column']" in capsys.readouterr().err
 
 
 def test_review_orders_repo_metrics_and_accepts_tti_maxima(monkeypatch, tmp_path):

@@ -15,6 +15,7 @@ import pandas as pd
 from dash import ALL, Dash, Input, Output, State, ctx, dcc, html, no_update
 
 from ._diagnostics import describe, empty_reason, marker_counts
+from .batch import read_options
 from .review_data import ReviewData, cycle_key
 from .review_plot import (
     autoscale_figure,
@@ -1204,6 +1205,15 @@ def main():
     parser.add_argument("source", nargs="?", type=Path, help="LabChart .txt or .adicht")
     parser.add_argument("--adichtion", help="Path to the adichtion executable")
     parser.add_argument("--demo", choices=["pressures", "spontaneous", "mechanical"])
+    parser.add_argument(
+        "--config",
+        type=Path,
+        action="append",
+        default=[],
+        help="JSON analysis options as used by resp-metrics-batch. Repeat to "
+        "apply a common file then a per-recording file. Command-line options "
+        "take precedence.",
+    )
     parser.add_argument("--flow-col")
     parser.add_argument("--flow-unit")
     for channel in ("pressure", "volume", "pes", "pga", "pdi", "petco2", "spo2"):
@@ -1255,6 +1265,11 @@ def main():
             options.update(flow_unit="L/min", mechanically_ventilated=True)
     else:
         source = args.source
+    try:
+        for path in args.config:
+            options.update(read_options(path))
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     for key in (
         "flow_col",
         "flow_unit",

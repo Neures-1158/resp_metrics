@@ -25,12 +25,29 @@ the full review (the default). When no cycles are flagged, `--review flagged`
 ends after the terminal report. These options control the review workflow.
 Saved decisions can be applied in a separate [batch run](batch.md).
 
+## Reuse the batch configuration
+
+Pass the batch JSON files with `--config` so the review and the batch analyse
+the recording with the same settings. Repeat the option to apply the common
+file first, then the recording's `options_file`. Options given on the command
+line take precedence over both files.
+
+```bash
+resp-metrics-review data/session01.txt \
+  --config analysis.json --config options/session01.json \
+  --review-file reviews/session01.review.json
+```
+
+A saved review only replays in a batch run whose settings match the review
+exactly. Unknown keys in a JSON file stop the command and list the accepted
+options.
+
 Use `--block 1 2` to select blocks, `--mechanically-ventilated` for positive
 inspiratory flow by default, and `--port 8051` to choose another local port.
 Cycles are built from `INSPI` and `EXPI` comments by default. If your
 recordings use other comments, pass them with `--insp-label` and `--expi-label`,
-for example `--insp-label I --expi-label E`. The batch configuration accepts the
-same settings as `insp_label` and `expi_label`.
+for example `--insp-label I --expi-label E`, or set `insp_label` and
+`expi_label` in a [configuration file](#reuse-the-batch-configuration).
 
 Use `--inspiratory-flow positive` or `--inspiratory-flow negative` to override
 the recorded flow convention independently of the mechanics mode.
