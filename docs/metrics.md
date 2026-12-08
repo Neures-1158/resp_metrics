@@ -283,3 +283,20 @@ out["mip"], out["twitch"]
   pulse time in the block.
 
 Pressures must be in cmH₂O.
+
+## External measurements per cycle
+
+Measurements recorded outside LabChart, such as shear wave elastography maps,
+can be summarised over the same cycles once their times are on block time:
+
+```python
+from resp_metrics import series_per_cycle
+
+per_cycle = series_per_cycle(result["cycles"], times_s, values, name="mu")
+```
+
+Each row gives `<name>_n`, `<name>_max` and `<name>_mean` over the cycle,
+`<name>_min_exp` over expiration, `<name>_swing` (maximum minus expiratory
+minimum) and `<name>_at_inspi`. With sparse samples (about 2 per second for
+elastography), the maximum and minimum are taken on the samples and
+underestimate the true swing of short cycles.
