@@ -12,8 +12,13 @@ from pathlib import Path
 import pandas as pd
 from labchart_parser.exceptions import FileParsingError, NoDataError
 
-from ._adicht import TXT_HELP, export_adicht, validate_adicht
-from .api import compute_from_labchart, load_labchart
+from ._adicht import (
+    TXT_HELP,
+    export_adicht,
+    read_adichtion_export,
+    validate_adicht,
+)
+from .api import compute_from_labchart, load_labchart, remember_labchart
 from .columns import rating_channels
 from .effort import effort_from_cycles
 from .summary import summarize_cycles
@@ -69,8 +74,9 @@ class ReviewData:
                     self.source, converted, adichtion, _selected_channels(options)
                 )
                 try:
-                    self.lc = load_labchart(converted)
-                except (FileParsingError, NoDataError) as exc:
+                    self.lc = read_adichtion_export(converted)
+                    remember_labchart(converted, self.lc)
+                except (FileParsingError, NoDataError, KeyError) as exc:
                     raise ValueError(
                         f"Unable to read the adichtion export. {TXT_HELP}"
                     ) from exc

@@ -123,6 +123,85 @@ def export_adicht(source, target, executable, channels=None):
     return version, int(records[1])
 
 
+def read_adichtion_export(path):
+    """Read an adichtion text export as ``LabChartFile.from_file`` would.
+
+    adichtion writes a regular layout: header lines per record, one
+    numeric row per sample, and an optional ``#*`` comment after the last
+    column. Each record is read with a single ``pandas.read_csv`` call instead
+    of the line-by-line generic parser.
+    """
+    import io
+
+    import pandas as pd
+    from labchart_parser import LabChartFile
+    from labchart_parser.parser import _finalize_block_meta, _parse_header_line
+
+    text = Path(path).read_text(encoding="utf-8")
+    sections = text.split("Interval=")[1:]
+    if not sections:
+        raise ValueError(f"adichtion did not produce the expected export. {TXT_HELP}")
+    frames, metas = [], []
+    for section in sections:
+        meta, body = {}, "Interval=" + section
+        while body and not body[0].isdigit() and body[0] != "-":
+            line, _, body = body.partition("\n")
+            _parse_header_line(line, meta)
+        _finalize_block_meta(meta)
+        titles = meta["ChannelTitle"]
+        frame = pd.read_csv(
+            io.StringIO(body),
+            sep="\t",
+            header=None,
+            names=["Time", *titles, "Comment"],
+            dtype={"Comment": str},
+            na_values=["*"],
+            keep_default_na=False,
+            float_precision="round_trip",
+        )
+        if len(frame):
+            frame["Comment"] = [
+                (
+                    (text.removeprefix("#*").strip() or None)
+                    if isinstance(text, str)
+                    else None
+                )
+                for text in frame["Comment"].tolist()
+            ]
+            frames.append(frame)
+            metas.append(meta)
+    if not frames:
+        raise ValueError(f"adichtion did not produce the expected export. {TXT_HELP}")
+    df = pd.concat(frames, ignore_index=True)
+    df["block"] = np.repeat(np.arange(1, len(frames) + 1), [len(f) for f in frames])
+    time_abs, offset = [], 0.0
+    for meta, frame in zip(metas, frames, strict=True):
+        tb = frame["Time"].to_numpy(float)
+        tb0 = tb - tb[0]
+        time_abs.append(tb0 + offset)
+        interval = meta.get("Interval_s")
+        if interval is None:
+            interval = float(np.median(np.diff(tb0))) if len(tb0) > 1 else 0.0
+        offset += tb0[-1] + interval
+    df["time_abs"] = np.concatenate(time_abs)
+    df["time_block"] = df["Time"] - df.groupby("block")["Time"].transform("first")
+    df = df[
+        [
+            "Time",
+            *metas[0]["ChannelTitle"],
+            "Comment",
+            "block",
+            "time_abs",
+            "time_block",
+        ]
+    ]
+    top = dict(metas[0])
+    for key in ("ChannelTitle", "Range", "TopValue", "BottomValue"):
+        top.pop(key, None)
+    top["blocks"] = metas
+    return LabChartFile(df, top)
+
+
 def validate_adicht(lc, records, options):
     """Reject ambiguous markers and signals with missing or incompatible units."""
     if len(lc.blocks) != records:
@@ -186,9 +265,6 @@ def validate_adicht(lc, records, options):
                 f"Block {number}: flow channel {flow!r} has unit {declared[flow]!r}. "
                 f"Use the calibrated stored flow unit. {TXT_HELP}"
             ) from exc
-        for channel, unit in (options.get("channel_units") or {}).items():
-            if channel in declared:
-                declared[channel] = unit
         for key, channel in channels.items():
             expected = channel_units[key]
             unit = declared[channel].lower().replace(" ", "").replace("₂", "2")

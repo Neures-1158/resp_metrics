@@ -359,6 +359,16 @@ def load_labchart(path):
     return lc
 
 
+def remember_labchart(path, lc):
+    """Make ``load_labchart(path)`` return ``lc`` while the file is unchanged."""
+    stat = Path(path).stat()
+    _LOADED.clear()
+    _LOADED.update(
+        key=(str(Path(path).resolve()), stat.st_mtime_ns, stat.st_size, LabChartFile),
+        file=lc,
+    )
+
+
 def _resolve_ratings(rating_cols, vas_s_col, vas_a_col):
     """Merge rating channels and validate their output names."""
     from .columns import is_reserved

@@ -73,6 +73,7 @@
         <label for="expi_label">Expiration onset</label><input id="expi_label" type="text" list="labels"><small>Comment marking each expiration</small>
       </div>
       <datalist id="labels"></datalist>
+      <datalist id="channel-names"></datalist>
       <p class="chips" id="comments"></p>
     </section>
 
@@ -130,20 +131,21 @@ function option(value, label) {
 }
 
 function channelSelect(id, required) {
-  const select = document.createElement("select");
-  select.id = id;
-  select.append(option("", required ? "Choose a channel" : "None"));
-  for (const channel of recording.channels) {
-    select.append(option(channel.name, channel.unit ? `${channel.name} (${channel.unit})` : channel.name));
-  }
-  return select;
+  const input = document.createElement("input");
+  input.type = "text"; input.id = id; input.setAttribute("list", "channel-names");
+  input.placeholder = required ? "Channel name, required" : "Channel name, optional";
+  return input;
 }
 
 function buildForm(info) {
-  recording = info;
-  $("file").innerHTML = "";
-  const name = document.createElement("b"); name.textContent = info.name;
-  $("file").append(name, ` · ${info.blocks.length} block${info.blocks.length > 1 ? "s" : ""} · ${info.channels.length} channels`);
+  recording = info.name ? info : null;
+  if (recording) {
+    $("file").innerHTML = "";
+    const name = document.createElement("b"); name.textContent = info.name;
+    $("file").append(name, ` · ${info.blocks.length} block${info.blocks.length > 1 ? "s" : ""} · ${info.channels.length} channels`);
+  }
+  const names = $("channel-names"); names.innerHTML = "";
+  for (const channel of info.channels) names.append(option(channel.name, channel.unit || ""));
   const grid = $("channels"); grid.innerHTML = "";
   for (const [key, label, help] of CHANNELS) {
     const caption = document.createElement("label"); caption.htmlFor = key; caption.textContent = label;
@@ -167,7 +169,7 @@ function buildForm(info) {
   }
   apply(info.guesses);
   $("form").classList.remove("hidden");
-  $("analyse").disabled = false; $("save").disabled = false;
+  $("analyse").disabled = !recording;
 }
 
 function addRating(name = "", channel = "") {
@@ -197,7 +199,7 @@ function apply(options) {
 
 function collect() {
   const options = {};
-  for (const [key] of CHANNELS) if ($(key).value) options[key] = $(key).value;
+  for (const [key] of CHANNELS) if ($(key).value.trim()) options[key] = $(key).value.trim();
   options.insp_label = $("insp_label").value.trim() || "INSPI";
   options.expi_label = $("expi_label").value.trim() || "EXPI";
   if ($("mechanically_ventilated").checked) options.mechanically_ventilated = true;
@@ -206,7 +208,7 @@ function collect() {
   const ratings = {};
   for (const row of $("ratings").children) {
     const [input, select] = row.children;
-    if (input.value.trim() && select.value) ratings[input.value.trim()] = select.value;
+    if (input.value.trim() && select.value.trim()) ratings[input.value.trim()] = select.value.trim();
   }
   if (Object.keys(ratings).length) options.rating_cols = ratings;
   return options;
@@ -223,13 +225,15 @@ $("choose").onclick = async () => {
   const info = await call("choose_recording");
   if (info === null) return;
   if (!info) { status(); return; }
-  status(); buildForm(info);
+  const typed = collect();
+  for (const key of ["insp_label", "expi_label"]) if (typed[key] === "INSPI" || typed[key] === "EXPI") delete typed[key];
+  status(); buildForm({ ...info, guesses: { ...info.guesses, ...typed } });
 };
+buildForm({ channels: [], comments: [], blocks: [], guesses: {} });
 $("add-rating").onclick = () => addRating();
 $("load").onclick = async () => {
   const options = await call("load_config");
   if (!options) return;
-  if (!recording) { status("warn", "Choose a recording first, then load the configuration."); return; }
   apply(options); status("busy", "Configuration loaded.");
 };
 $("save").onclick = async () => {

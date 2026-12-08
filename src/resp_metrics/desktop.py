@@ -31,6 +31,28 @@ def review_path(data):
     return data.source.parent / "reviews" / default_review_file(data).name
 
 
+_EXPECTED = {
+    "pressure_col": "cmH2O",
+    "pes_col": "cmH2O",
+    "pga_col": "cmH2O",
+    "pdi_col": "cmH2O",
+}
+
+
+def check_units(info, options):
+    """Reject an uncalibrated pressure before the slow analysis starts."""
+    units = {item["name"]: item["unit"] for item in (info or {}).get("channels", [])}
+    for key, expected in _EXPECTED.items():
+        channel = options.get(key)
+        unit = units.get(channel, "")
+        if channel and unit and unit.replace(" ", "").lower() != expected.lower():
+            raise ValueError(
+                f"{channel!r} is stored in {unit!r}, expected {expected}. Apply a "
+                "units conversion to this channel in LabChart, or leave it "
+                "unselected."
+            )
+
+
 def _free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -70,6 +92,7 @@ class Api:
         self._source = None
         self._data = None
         self._url = None
+        self._info = None
 
     def _dialog(self, kind, types, **kwargs):
         import webview
@@ -84,7 +107,8 @@ class Api:
     def inspect(self, path):
         self._source = Path(path)
         self._data = None
-        return inspect_recording(self._source)
+        self._info = inspect_recording(self._source)
+        return self._info
 
     @_errors_as_messages
     def choose_recording(self):
@@ -112,7 +136,9 @@ class Api:
     def analyse(self, options):
         if self._source is None:
             raise ValueError("Choose a recording first")
-        data = ReviewData(self._source, **validate_options(dict(options)))
+        options = validate_options(dict(options))
+        check_units(self._info, options)
+        data = ReviewData(self._source, **options)
         if not data.cycles:
             raise ValueError(
                 "No complete cycle was found. Check the marker labels and the "

@@ -146,3 +146,22 @@ def test_native_import_failed_conversion(chart, monkeypatch):
     monkeypatch.setattr("resp_metrics._adicht.subprocess.run", fail)
     with pytest.raises(ValueError, match="Unreadable recording"):
         ReviewData(source, **OPTIONS)
+
+
+def test_adichtion_export_reader_matches_the_generic_parser(tmp_path):
+    import pandas as pd
+    from labchart_parser import LabChartFile
+
+    from resp_metrics._adicht import read_adichtion_export
+
+    header = (
+        "Interval=\t0.01 s\nExcelDateTime=\t46112.6\t2026-03-31 17:35:32\n"
+        "TimeFormat=\tStartOfBlock\nDateFormat=\tY-M-D\n"
+        "ChannelTitle=\tflow\tPm\nRange=\t0.5 V\t0.02 V\nUnitName=\tL/s\tcmH2O\n"
+    )
+    rows = ["0\t0.1\t1.5", "0.01\t0.2\t*\t#* INSPI", "0.02\t-0.3\t2.25"]
+    path = tmp_path / "recording.txt"
+    path.write_text(header + "\n".join(rows) + "\n" + header + "0\t0.4\t3\t#* EXPI\n")
+    generic, fast = LabChartFile.from_file(path), read_adichtion_export(path)
+    pd.testing.assert_frame_equal(generic._data, fast._data)
+    assert generic.metadata == fast.metadata
