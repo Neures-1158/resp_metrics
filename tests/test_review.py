@@ -880,3 +880,12 @@ def test_block_menu_names_blocks_by_their_first_comment():
         )
 
     assert block_labels(Fake, ("INSPI", "EXPI")) == {1: "vs", 2: "e_40_1"}
+
+
+def test_without_a_selected_cycle_the_whole_block_is_shown(recording):
+    from resp_metrics.review_plot import cycle_figure
+
+    block = recording.blocks[0]
+    figure = cycle_figure(recording, block, None, ["Flow", "Pes"])
+    assert [trace.name for trace in figure.data] == ["Flow", "Pes"]
+    assert figure.data[0].x[-1] > 1

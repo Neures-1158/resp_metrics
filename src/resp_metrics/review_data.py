@@ -12,7 +12,14 @@ from pathlib import Path
 import pandas as pd
 from labchart_parser.exceptions import FileParsingError, NoDataError
 
-from ._adicht import TXT_HELP, export_adicht, read_adichtion_export, validate_adicht
+from ._adicht import (
+    TXT_HELP,
+    export_adicht,
+    in_process,
+    read_adicht,
+    read_adichtion_export,
+    validate_adicht,
+)
 from .api import compute_from_labchart, load_labchart, remember_labchart
 from .columns import rating_channels
 from .effort import effort_from_cycles
@@ -75,7 +82,18 @@ class ReviewData:
         for key in ("stim_col", "mip_label"):  # MIP and twitch options
             options.pop(key, None)
         options.setdefault("block", None)
-        if native:
+        if native and in_process(adichtion):
+            try:
+                self.lc, version = read_adicht(self.source, _selected_channels(options))
+            except Exception as exc:
+                raise ValueError(f"adichtion failed: {exc}. {TXT_HELP}") from exc
+            remember_labchart(self.source, self.lc)
+            validate_adicht(self.lc, len(self.lc.blocks), options)
+            self.result = compute_from_labchart(self.source, **options)
+            self.result["analysis"]["source_import"] = dict(
+                format="adicht", converter=version, reader="in-memory"
+            )
+        elif native:
             with tempfile.TemporaryDirectory(prefix="resp-metrics-") as directory:
                 converted = Path(directory) / "recording.txt"
                 version, records = export_adicht(

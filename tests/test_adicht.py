@@ -4,12 +4,19 @@ import hashlib
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from resp_metrics.review_data import ReviewData
 
 OPTIONS = dict(flow_col="Flow", pes_col="Pes")
+
+
+@pytest.fixture(autouse=True)
+def converter_route(monkeypatch):
+    """These tests cover the external converter with fake files."""
+    monkeypatch.setattr("resp_metrics.review_data.in_process", lambda *_: False)
 
 
 @pytest.fixture
@@ -165,3 +172,36 @@ def test_adichtion_export_reader_matches_the_generic_parser(tmp_path):
     generic, fast = LabChartFile.from_file(path), read_adichtion_export(path)
     pd.testing.assert_frame_equal(generic._data, fast._data)
     assert generic.metadata == fast.metadata
+
+
+def test_in_memory_read_matches_the_text_export(tmp_path):
+    synth = pytest.importorskip("adichtion.synth")
+    from resp_metrics._adicht import in_process, read_adicht, read_adichtion_export
+
+    assert in_process()
+    ticks = 3000
+    flow = (np.sin(np.arange(ticks) / 300) * 1000).astype(np.int32)
+    pes = (np.cos(np.arange(ticks) / 300) * 800).astype(np.int32)
+    channels = [
+        synth.SynthChannel("Flow", units=("L/s", 2, 0)),
+        synth.SynthChannel("Pes", units=("cmH2O", 3, 1)),
+    ]
+    records = [
+        synth.SynthRecord(ticks, data={0: flow, 1: pes}, comments=[(10, -1, "INSPI")]),
+        synth.SynthRecord(ticks, data={0: -flow, 1: pes}, comments=[(20, -1, "EXPI")]),
+    ]
+    source = tmp_path / "recording.adicht"
+    synth.write_synthetic(source, channels, records, tick_rate=1000)
+    memory, version = read_adicht(source)
+    text = tmp_path / "recording.txt"
+    from adichtion.cli import main
+
+    main(["export", str(source), "-o", str(text), "--format", "txt", "--all-records"])
+    exported = read_adichtion_export(text)
+    assert version.startswith("adichtion")
+    assert memory.metadata == exported.metadata
+    assert memory.comments["Comment"].tolist() == ["INSPI", "EXPI"]
+    for column in ("Time", "Flow", "Pes", "time_abs", "time_block"):
+        np.testing.assert_allclose(
+            memory._data[column], exported._data[column], rtol=1e-6, atol=1e-9
+        )

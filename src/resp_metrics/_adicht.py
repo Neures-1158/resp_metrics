@@ -123,6 +123,108 @@ def export_adicht(source, target, executable, channels=None):
     return version, int(records[1])
 
 
+def in_process(executable=None):
+    """Whether the adichtion library can read files here, without a converter."""
+    if executable is not None:
+        return False
+    try:
+        import adichtion.export  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def read_adicht(source, channels=None):
+    """Read an ``.adicht`` file in memory, as its adichtion text export would read.
+
+    Same tables, comments and header metadata as ``export_adicht`` followed by
+    ``read_adichtion_export``, without writing and parsing the text. Values
+    keep their full precision instead of the export's 7 significant digits.
+    Returns ``(LabChartFile, adichtion version)``.
+    """
+    import adichtion
+    import pandas as pd
+    from adichtion.export import _comment_rows, _excel_datetime, _fmt, _table
+    from adichtion.file import AdichtFile, Selection
+
+    frames, metas = [], []
+    with AdichtFile(source) as f:
+        numbers = {title: n for n, title in enumerate(f.channel_titles)}
+        stored = [n for n in range(f.n_channels) if f.has_data(n)]
+        wanted = (
+            [numbers[c] for c in dict.fromkeys(channels)]
+            if channels and set(channels) <= numbers.keys()
+            else stored
+        )
+        infos = [f.channel_info(n) for n in wanted]
+        for record in f.records:
+            selection = Selection(record.index, 0, record.ticks)
+            t, cols, rate, row_of_tick = _table(record, selection, wanted, True)
+            comments = [None] * len(t)
+            for row, texts in _comment_rows(record, selection, row_of_tick).items():
+                if 0 <= row < len(t):
+                    comments[row] = " | ".join(texts).strip() or None
+            frame = pd.DataFrame(
+                {"Time": t, **{i.title: c for i, c in zip(infos, cols, strict=True)}}
+            )
+            frame["Comment"] = comments
+            meta = {
+                "Interval": f"{_fmt(1.0 / rate, '.')} s",
+                "ExcelDateTime": f"{_excel_datetime(record.start_utc):.10g}\t"
+                f"{record.start_local:%Y-%m-%d %H:%M:%S.%f}",
+                "TimeFormat": "StartOfBlock",
+                "DateFormat": "Y-M-D",
+                "ChannelTitle": [i.title for i in infos],
+                "Range": [
+                    f"{_fmt(i.range_volts, '.')} V" if i.range_volts else ""
+                    for i in infos
+                ],
+                "UnitName": [record.value_label(n) for n in wanted],
+                "Interval_s": float(_fmt(1.0 / rate, ".")),
+            }
+            if len(frame):
+                frames.append(frame)
+                metas.append(meta)
+    if not frames:
+        raise ValueError(f"The recording holds no samples. {TXT_HELP}")
+    return _assemble(frames, metas), f"adichtion {adichtion.__version__}"
+
+
+def _assemble(frames, metas):
+    """Join per-record tables the way ``labchart_parser`` does."""
+    import pandas as pd
+    from labchart_parser import LabChartFile
+
+    df = pd.concat(frames, ignore_index=True)
+    df["block"] = np.repeat(np.arange(1, len(frames) + 1), [len(f) for f in frames])
+    time_abs, offset = [], 0.0
+    for meta, frame in zip(metas, frames, strict=True):
+        tb = frame["Time"].to_numpy(float)
+        tb0 = tb - tb[0]
+        time_abs.append(tb0 + offset)
+        interval = meta.get("Interval_s")
+        if interval is None:
+            interval = float(np.median(np.diff(tb0))) if len(tb0) > 1 else 0.0
+        offset += tb0[-1] + interval
+    df["time_abs"] = np.concatenate(time_abs)
+    df["time_block"] = df["Time"] - df.groupby("block")["Time"].transform("first")
+    df = df[
+        [
+            "Time",
+            *metas[0]["ChannelTitle"],
+            "Comment",
+            "block",
+            "time_abs",
+            "time_block",
+        ]
+    ]
+    top = dict(metas[0])
+    for key in ("ChannelTitle", "Range", "TopValue", "BottomValue"):
+        top.pop(key, None)
+    top["blocks"] = metas
+    return LabChartFile(df, top)
+
+
 def read_adichtion_export(path):
     """Read an adichtion text export as ``LabChartFile.from_file`` would.
 
@@ -134,7 +236,6 @@ def read_adichtion_export(path):
     import io
 
     import pandas as pd
-    from labchart_parser import LabChartFile
     from labchart_parser.parser import _finalize_block_meta, _parse_header_line
 
     text = Path(path).read_text(encoding="utf-8")
@@ -172,34 +273,7 @@ def read_adichtion_export(path):
             metas.append(meta)
     if not frames:
         raise ValueError(f"adichtion did not produce the expected export. {TXT_HELP}")
-    df = pd.concat(frames, ignore_index=True)
-    df["block"] = np.repeat(np.arange(1, len(frames) + 1), [len(f) for f in frames])
-    time_abs, offset = [], 0.0
-    for meta, frame in zip(metas, frames, strict=True):
-        tb = frame["Time"].to_numpy(float)
-        tb0 = tb - tb[0]
-        time_abs.append(tb0 + offset)
-        interval = meta.get("Interval_s")
-        if interval is None:
-            interval = float(np.median(np.diff(tb0))) if len(tb0) > 1 else 0.0
-        offset += tb0[-1] + interval
-    df["time_abs"] = np.concatenate(time_abs)
-    df["time_block"] = df["Time"] - df.groupby("block")["Time"].transform("first")
-    df = df[
-        [
-            "Time",
-            *metas[0]["ChannelTitle"],
-            "Comment",
-            "block",
-            "time_abs",
-            "time_block",
-        ]
-    ]
-    top = dict(metas[0])
-    for key in ("ChannelTitle", "Range", "TopValue", "BottomValue"):
-        top.pop(key, None)
-    top["blocks"] = metas
-    return LabChartFile(df, top)
+    return _assemble(frames, metas)
 
 
 def validate_adicht(lc, records, options):

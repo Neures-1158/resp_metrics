@@ -58,7 +58,8 @@ def _mip_row(signals, fs, window_s):
         y = sign * x
         row[f"{name}_peak"] = sign * float(np.nanmax(y))
         if len(y) >= width:
-            means = np.convolve(np.nan_to_num(y), np.ones(width) / width, "valid")
+            total = np.concatenate([[0.0], np.cumsum(np.nan_to_num(y))])
+            means = (total[width:] - total[:-width]) / width
             start = int(np.argmax(means))
             row[f"{name}_1s"] = sign * float(means[start])
             row[f"{name}_1s_start"] = start / fs
@@ -120,8 +121,11 @@ def maneuvers_from_labchart(
     )
     mip_rows, twitch_rows = [], []
     excluded = {label.casefold() for label in exclude_labels}
+    data = lc._data
+    ids = data["block"].to_numpy()
     for number in blocks:
-        frame = lc.get_block_df(number)
+        rows = np.flatnonzero(ids == number)
+        frame = data.iloc[rows[0] : rows[-1] + 1] if len(rows) else data.iloc[:0]
         if len(frame) < 2:
             continue
         comments = [str(c).strip() for c in frame["Comment"].dropna()]
@@ -162,12 +166,14 @@ def load_recording(path, channels, adichtion=None):
     """Parse a text export, or convert the listed channels of an ``.adicht`` file."""
     import tempfile
 
-    from ._adicht import export_adicht, read_adichtion_export
+    from ._adicht import export_adicht, in_process, read_adicht, read_adichtion_export
     from .api import load_labchart
 
     path = Path(path)
     if path.suffix.lower() != ".adicht":
         return load_labchart(path)
+    if in_process(adichtion):
+        return read_adicht(path, channels)[0]
     with tempfile.TemporaryDirectory(prefix="resp-metrics-") as directory:
         converted = Path(directory) / "recording.txt"
         export_adicht(path, converted, adichtion, channels)

@@ -173,7 +173,44 @@ def overview_figure(data, block, number, *, flagged=None):
     return fig
 
 
+def block_figure(data, block, channels, max_points=4000):
+    """Whole block of the selected channels, for blocks without a selected cycle."""
+    frame = data.frames[block]
+    channels = [ch for ch in data.channels[block] if ch in channels]
+    t = frame["time_block"].to_numpy()
+    step = max(1, len(t) // max_points)
+    fig = make_subplots(
+        rows=len(channels), cols=1, shared_xaxes=True, vertical_spacing=0.012
+    )
+    for row, channel in enumerate(channels, 1):
+        label = data.parameters["pressure_col"] if channel == "Airway" else channel
+        fig.add_trace(
+            go.Scattergl(
+                x=t[::step],
+                y=frame[channel].to_numpy()[::step],
+                mode="lines",
+                name=label,
+                line=dict(color=COLORS[channel], width=1.25),
+                hovertemplate=_signal_hover(label, channel),
+            ),
+            row=row,
+            col=1,
+        )
+        fig.update_yaxes(title_text=label, row=row, col=1)
+    fig.update_xaxes(title_text="Time from block start (s)", row=len(channels), col=1)
+    fig.update_layout(
+        template="plotly_white",
+        height=max(300, 170 * len(channels)),
+        showlegend=False,
+        margin=dict(l=70, r=20, t=20, b=50),
+    )
+    return fig
+
+
 def cycle_figure(data, block, number, channels, reference_mode="baseline"):
+    if number is None and channels and block in data.frames:
+        if [ch for ch in data.channels[block] if ch in channels]:
+            return block_figure(data, block, channels)
     if number is None or not channels:
         fig = go.Figure()
         fig.add_annotation(

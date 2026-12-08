@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The desktop app shows them with their traces and saves them as CSV.
 - Export the mean cycle of the retained breaths as CSV from the review, and
   name each block in the block menu by its first comment.
+- Read `.adicht` files in memory when the adichtion library is installed,
+  without writing and parsing a text export (5 s instead of 26 s for a
+  1 GB export). The analysis records `reader: in-memory`.
+- Show the whole block of the selected channels when no cycle is selected,
+  for blocks without breaths such as MIP or stimulations.
 - Read a channel's unit from the `Range` header line when `UnitName` is empty
   or `*` and the range is in a physical unit, for unit checks, the flow unit
   and the desktop channel menus. Ranges in volts are ignored. The diagnostics
