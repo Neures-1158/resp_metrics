@@ -89,6 +89,7 @@
           <option value="negative">Negative during inspiration</option>
           <option value="positive">Positive during inspiration</option>
         </select><small>Spontaneous default is negative, mechanical default is positive</small>
+        <label for="flow_lowpass_hz">Flow low-pass (Hz)</label><input id="flow_lowpass_hz" type="number" min="0" step="any" placeholder="None"><small>Optional, e.g. 20. Zero-phase; the raw flow stays visible in grey</small>
         <label for="pdi_max">Maximum Pdi (cmH₂O)</label><input id="pdi_max" type="number" min="0" step="any"><small>Measured maximum, needed for TTIdi</small>
         <label for="pga_max">Maximum Pga (cmH₂O)</label><input id="pga_max" type="number" min="0" step="any"><small>Measured maximum, needed for TTIabd</small>
       </div>
@@ -194,6 +195,7 @@ function apply(options) {
   $("inspiratory_flow").value = options.inspiratory_flow_positive === undefined || options.inspiratory_flow_positive === null
     ? "" : options.inspiratory_flow_positive ? "positive" : "negative";
   $("pdi_max").value = options.pdi_max ?? "";
+  $("flow_lowpass_hz").value = options.flow_lowpass_hz ?? "";
   $("pga_max").value = options.pga_max ?? "";
   $("ratings").innerHTML = "";
   const ratings = { ...(options.rating_cols || {}) };
@@ -210,7 +212,7 @@ function collect() {
   if ($("mip_label").value.trim() && $("mip_label").value.trim() !== "mip") options.mip_label = $("mip_label").value.trim();
   if ($("mechanically_ventilated").checked) options.mechanically_ventilated = true;
   if ($("inspiratory_flow").value) options.inspiratory_flow_positive = $("inspiratory_flow").value === "positive";
-  for (const key of ["pdi_max", "pga_max"]) if ($(key).value !== "") options[key] = Number($(key).value);
+  for (const key of ["pdi_max", "pga_max", "flow_lowpass_hz"]) if ($(key).value !== "") options[key] = Number($(key).value);
   const ratings = {};
   for (const row of $("ratings").children) {
     const [input, select] = row.children;

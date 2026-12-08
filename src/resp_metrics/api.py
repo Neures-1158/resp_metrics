@@ -29,7 +29,7 @@ from labchart_parser import LabChartFile
 from ._diagnostics import check_channel_units, check_flow_sign, check_pressure_amplitude
 from ._labchart import block_labels, decimal_compatible_path, header_units
 from .cycles import _cycles_with_quality
-from .utils import convert_flow_unit, nearest_idx
+from .utils import convert_flow_unit, lowpass_zero_phase, nearest_idx
 from .ventilatory import ventilatory_from_cycles
 
 if TYPE_CHECKING:
@@ -118,6 +118,7 @@ def _process_single_block(
     insp_label: str,
     expi_label: str,
     block_name: str,
+    flow_lowpass_hz: float | None = None,
 ) -> dict[str, object]:
     """Process a single block and return results.
 
@@ -169,7 +170,7 @@ def _process_single_block(
         }
     """
     # Get block data
-    df_block = lc.get_block_df(block)
+    df_block = filtered_block(lc, block, flow_col, flow_lowpass_hz)
 
     # Cycles from comments (strictly)
     cycles, quality, quality_summary = _cycles_with_quality(
@@ -365,6 +366,20 @@ def remember_labchart(path, lc):
     )
 
 
+def filtered_block(lc, block, flow_col, flow_lowpass_hz=None):
+    """Block data with the flow low-pass filtered when ``flow_lowpass_hz`` is set."""
+    frame = lc.get_block_df(block)
+    if not flow_lowpass_hz:
+        return frame
+    time = frame["time_block"].to_numpy(float)
+    fs = 1.0 / float(np.median(np.diff(time)))
+    frame = frame.copy()
+    frame[flow_col] = lowpass_zero_phase(
+        frame[flow_col].to_numpy(float), fs, float(flow_lowpass_hz)
+    )
+    return frame
+
+
 def _resolve_ratings(rating_cols, vas_s_col, vas_a_col):
     """Merge rating channels and validate their output names."""
     from .columns import is_reserved
@@ -421,6 +436,7 @@ def compute_from_labchart(
     block: int | list[int] | None = 1,
     flow_col: str,
     flow_unit: str | None = None,
+    flow_lowpass_hz: float | None = None,
     volume_col: str | None = None,
     pressure_col: str | None = None,
     pes_col: str | None = None,
@@ -458,6 +474,11 @@ def compute_from_labchart(
         Unit of the flow signal: 'L/min', 'L/s', 'mL/min' or 'mL/s'
         (spelling and case variants handled by ``convert_flow_unit``).
         When omitted, read from each block header or raise if unavailable.
+    flow_lowpass_hz : float or None, default None
+        Cut-off of a zero-phase low-pass applied to the flow before every
+        flow-derived measurement (gain of a 4th-order Butterworth run forward
+        and backward). None leaves the flow unfiltered. Pressures are never
+        filtered. Recorded in the analysis parameters.
     volume_col : str or None, default None
         Name of the volume column (L). If None, VT will be integrated from flow.
     pressure_col : str or None, default None
@@ -658,6 +679,7 @@ def compute_from_labchart(
             block_name=(block_names or {}).get(
                 number, labels.get(number, f"Block {number}")
             ),
+            flow_lowpass_hz=flow_lowpass_hz,
         )
     inspiratory_positive = (
         mechanically_ventilated
@@ -728,6 +750,8 @@ def compute_from_labchart(
         parameters["rating_cols"] = dict(rating_cols)
     if inspiratory_flow_positive is not None:
         parameters["inspiratory_flow_positive"] = inspiratory_flow_positive
+    if flow_lowpass_hz:
+        parameters["flow_lowpass_hz"] = float(flow_lowpass_hz)
     result["analysis"] = dict(
         parameters=parameters,
         blocks=selected,

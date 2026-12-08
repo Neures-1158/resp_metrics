@@ -20,6 +20,21 @@ The `cycles` table contains the original marker times (`t_inspi`, `t_expi`,
 calculations use the nearest signal samples. Flow is converted to L/s.
 Channel names are case-sensitive. Use L for volume and cmH₂O for pressure.
 
+## Flow filtering
+
+Signals are analysed at their recorded rate without filtering. Set
+`flow_lowpass_hz` (for example 20) to low-pass the flow before every
+flow-derived measurement. The filter is zero-phase, with the gain of a
+4th-order Butterworth run forward and backward, so it does not shift breath
+timing. Pressures are never filtered. The cut-off is recorded in the analysis
+parameters. The review shows the filtered flow with the raw flow in grey
+behind it, and labels the axis with the cut-off.
+
+Filtering matters for peak flows during loaded breathing, where valve or
+turbulence vibration adds 20–100 Hz content. Volumes and phase durations
+barely change. A forward-backward filter would spread the stimulation
+artefact before the pulse, which is why twitch pressures stay unfiltered.
+
 ## Ventilatory pattern
 
 | Output | Definition | Unit |

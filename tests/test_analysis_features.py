@@ -7,7 +7,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from resp_metrics import assign_conditions, average_cycles, summarize_cycles
+from resp_metrics import (
+    assign_conditions,
+    average_cycles,
+    compute_from_labchart,
+    summarize_cycles,
+)
 from resp_metrics.batch import compute_batch, main
 from resp_metrics.review_data import ReviewData
 
@@ -360,3 +365,51 @@ def test_empty_recording_schema_produces_zero_summary(tmp_path):
     assert batch["log"].iloc[0]["status"] == "empty"
     assert batch["log"].iloc[0]["error"].startswith("No complete cycle: read 0")
     assert batch["summary"].iloc[0]["n_cycles"] == 0
+
+
+def test_flow_lowpass_is_zero_phase_and_recorded():
+    from resp_metrics.utils import lowpass_zero_phase
+
+    fs = 1000.0
+    t = np.arange(0, 4, 1 / fs)
+    slow = np.sin(2 * np.pi * 0.5 * t)
+    noisy = slow + 0.3 * np.sin(2 * np.pi * 80 * t)
+    filtered = lowpass_zero_phase(noisy, fs, 20)
+    assert np.max(np.abs(filtered[200:-200] - slow[200:-200])) < 0.01
+    assert np.argmax(filtered[:1000]) == np.argmax(slow[:1000])  # no lag
+    with pytest.raises(ValueError, match="flow_lowpass_hz"):
+        lowpass_zero_phase(noisy, fs, 600)
+
+    raw = compute_from_labchart(
+        DATA / "labchart_file_vs.example.txt", flow_col="Flow", flow_unit="L/s"
+    )
+    smooth = compute_from_labchart(
+        DATA / "labchart_file_vs.example.txt",
+        flow_col="Flow",
+        flow_unit="L/s",
+        flow_lowpass_hz=20,
+    )
+    assert smooth["analysis"]["parameters"]["flow_lowpass_hz"] == 20.0
+    assert "flow_lowpass_hz" not in raw["analysis"]["parameters"]
+    assert smooth["ventilatory"]["VT"].to_numpy() == pytest.approx(
+        raw["ventilatory"]["VT"].to_numpy(), rel=0.02
+    )
+
+
+def test_review_shows_raw_flow_behind_the_filtered_one():
+    pytest.importorskip("plotly")
+    from resp_metrics.review_data import ReviewData
+    from resp_metrics.review_plot import cycle_figure, overview_figure
+
+    data = ReviewData(
+        DATA / "labchart_file_vs.example.txt",
+        flow_col="Flow",
+        flow_unit="L/s",
+        flow_lowpass_hz=20,
+    )
+    block = data.blocks[0]
+    assert "Flow_raw" in data.frames[block]
+    number = data.result["cycles"][block]["n_cycle"].iloc[0]
+    names = [trace.name for trace in cycle_figure(data, block, number, ["Flow"]).data]
+    assert names[:2] == ["Flow (raw)", "Flow"]
+    assert overview_figure(data, block, number).data[-1].name == "Flow"

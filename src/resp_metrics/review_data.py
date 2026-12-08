@@ -21,7 +21,7 @@ from ._adicht import (
     validate_adicht,
 )
 from ._labchart import block_labels
-from .api import compute_from_labchart, load_labchart, remember_labchart
+from .api import compute_from_labchart, filtered_block, load_labchart, remember_labchart
 from .columns import rating_channels
 from .effort import effort_from_cycles
 from .summary import summarize_cycles
@@ -132,12 +132,16 @@ class ReviewData:
         self.frames, self.details, self.channels = {}, {}, {}
         self.cycles = {}
         for block in self.blocks:
-            frame = self.lc.get_block_df(block).copy()
+            flow_col = self.parameters["flow_col"]
+            lowpass = self.parameters.get("flow_lowpass_hz")
+            raw = self.lc.get_block_df(block)
+            frame = filtered_block(self.lc, block, flow_col, lowpass).copy()
             unit = self.result["analysis"]["units"][block]["used"]
             signals = pd.DataFrame({"time_block": frame["time_block"].to_numpy()})
-            signals["Flow"] = convert_flow_unit(
-                frame[self.parameters["flow_col"]].to_numpy(), unit
-            )
+            signals["Flow"] = convert_flow_unit(frame[flow_col].to_numpy(), unit)
+            if lowpass:
+                # Shown behind the filtered flow; never measured.
+                signals["Flow_raw"] = convert_flow_unit(raw[flow_col].to_numpy(), unit)
             channels = ["Flow"]
             for label, parameter in (
                 ("Airway", "pressure_col"),

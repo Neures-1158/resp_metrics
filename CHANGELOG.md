@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marker (`vs`, `e_40_1`…) unless `block_names` is given. MIP and twitch
   tables use the same `block_name` column and show the pre-stimulation
   baselines.
+- Add `flow_lowpass_hz`, an optional zero-phase low-pass on the flow,
+  recorded in the parameters. The review draws the raw flow in grey behind
+  the filtered one, and the desktop setup has a field for it.
 - Show the whole block of the selected channels when no cycle is selected,
   for blocks without breaths such as MIP or stimulations.
 - Read a channel's unit from the `Range` header line when `UnitName` is empty

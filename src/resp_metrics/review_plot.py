@@ -54,16 +54,52 @@ def envelope_indices(values, limit=1800):
     return np.unique(indices)
 
 
+RAW_COLOR = "#b9c1c8"
+
+
+def _raw_flow(frame, x, index, **position):
+    """Unfiltered flow drawn behind the filtered one, or None without a filter."""
+    if "Flow_raw" not in frame:
+        return None
+    return go.Scattergl(
+        x=x,
+        y=frame["Flow_raw"].to_numpy()[index],
+        mode="lines",
+        name="Flow (raw)",
+        line=dict(color=RAW_COLOR, width=1),
+        hovertemplate=_signal_hover("Raw flow", "Flow"),
+    )
+
+
+def flow_label(data, label="Flow"):
+    """Flow axis title stating the low-pass filter when one is applied."""
+    cutoff = data.parameters.get("flow_lowpass_hz")
+    return f"{label} (low-pass {cutoff:g} Hz)" if cutoff else label
+
+
 def overview_figure(data, block, number, *, flagged=None):
     flagged = flagged or {}
     frame = data.frames[block]
     t, flow = frame["time_block"].to_numpy(), frame["Flow"].to_numpy()
     indices = envelope_indices(flow)
-    fig = go.Figure(
+    fig = go.Figure()
+    raw = (
+        _raw_flow(
+            frame,
+            t[envelope_indices(frame["Flow_raw"].to_numpy())],
+            envelope_indices(frame["Flow_raw"].to_numpy()),
+        )
+        if "Flow_raw" in frame
+        else None
+    )
+    if raw is not None:
+        fig.add_trace(raw)
+    fig.add_trace(
         go.Scattergl(
             x=t[indices],
             y=flow[indices],
             mode="lines",
+            name="Flow",
             line=dict(color=COLORS["Flow"], width=1),
             hovertemplate=_signal_hover("Flow", "Flow"),
         )
@@ -168,7 +204,7 @@ def overview_figure(data, block, number, *, flagged=None):
         font=dict(family="Arial", size=11, color="#52615c"),
         paper_bgcolor="rgba(0,0,0,0)",
     )
-    fig.update_yaxes(title_text="L/s", zerolinecolor="#d8e1de")
+    fig.update_yaxes(title_text=flow_label(data, "L/s"), zerolinecolor="#d8e1de")
     fig.update_xaxes(title_text="Time from block start (s)", gridcolor="#edf1ef")
     return fig
 
@@ -184,6 +220,11 @@ def block_figure(data, block, channels, max_points=4000):
     )
     for row, channel in enumerate(channels, 1):
         label = data.parameters["pressure_col"] if channel == "Airway" else channel
+        if channel == "Flow":
+            raw = _raw_flow(frame, t[::step], slice(None, None, step))
+            if raw is not None:
+                fig.add_trace(raw, row=row, col=1)
+            label = flow_label(data)
         fig.add_trace(
             go.Scattergl(
                 x=t[::step],
@@ -234,6 +275,10 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
     for row, channel in enumerate(channels, 1):
         y = frame[channel].to_numpy()
         label = data.parameters["pressure_col"] if channel == "Airway" else channel
+        if channel == "Flow":
+            raw = _raw_flow(frame, t[lo:hi], slice(lo, hi))
+            if raw is not None:
+                fig.add_trace(raw, row=row, col=1)
         fig.add_trace(
             go.Scattergl(
                 x=t[lo:hi],
@@ -289,7 +334,8 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
         if channel == "Flow":
             fig.add_hline(y=0, line_color="#c3d0ca", line_width=1, row=row, col=1)
         fig.update_yaxes(
-            title_text=f"{label} · {'L/s' if channel == 'Flow' else 'cmH₂O'}",
+            title_text=f"{flow_label(data) if channel == 'Flow' else label} · "
+            f"{'L/s' if channel == 'Flow' else 'cmH₂O'}",
             row=row,
             col=1,
             gridcolor="#edf1ef",
@@ -460,7 +506,8 @@ def mean_cycle_figure(data, block, channels, decisions):
             )
         figure.add_vline(x=1, line_color="#c48b37", row=row, col=1)
         figure.update_yaxes(
-            title_text=f"{label} · {'L/s' if channel == 'Flow' else 'cmH₂O'}",
+            title_text=f"{flow_label(data) if channel == 'Flow' else label} · "
+            f"{'L/s' if channel == 'Flow' else 'cmH₂O'}",
             row=row,
             col=1,
         )
