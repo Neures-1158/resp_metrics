@@ -5,6 +5,18 @@ The desktop app opens a LabChart recording and shows the same cycle review as
 browser. Calculations, review files and exports are those of the installed
 package.
 
+## Download
+
+Releases from 0.3.0 provide a prebuilt app for Apple silicon Macs. The app is
+not signed or notarised. Unzip it, open it once, then allow it under **System
+Settings › Privacy & Security › Open Anyway**. Older macOS versions also accept
+a right-click followed by **Open**.
+
+The prebuilt app bundles [adichtion](https://github.com/Neures-1158/adichtion),
+which is licensed under GPL-3.0-or-later, so the app as a whole is distributed
+under that licence. The `resp_metrics` package itself remains under the MIT
+licence. The download includes the licence texts and the source locations.
+
 ## Use
 
 1. Open `resp_metrics.app` and click **Choose recording…**. Text exports
@@ -35,8 +47,7 @@ rejected with the channel name. Calibrate the channel in LabChart or export the
 recording to TXT. A pressure with an implausibly small amplitude is listed among
 the warnings before the review opens.
 
-Native files are converted with only the selected channels. A 150 MB
-recording with 18 blocks at 10 kHz takes about one minute on a recent Mac.
+Only the selected channels of a native file are read.
 
 From a checkout, `resp-metrics-desktop` opens the same window after
 `uv pip install -e ".[desktop]"`, which also installs adichtion on Python 3.11
@@ -52,8 +63,9 @@ packaging/macos/build_app.sh
 ```
 
 The script writes `build/macos/dist/resp_metrics.app` for the architecture of
-the Mac that builds it (about 190 MB). The app is not signed. On first launch,
-right-click it, choose **Open** and confirm.
+the Mac that builds it (about 190 MB). The app is not signed. A copy built
+elsewhere must be allowed on first launch, as described under
+[Download](#download).
 
 To check a build without the window, run it with a preset recording. It applies
 the suggested channels, then the optional configuration, serves the review and
