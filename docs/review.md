@@ -125,9 +125,16 @@ in cmH₂O using `--pdi-max` for `TTIdi` or `--pga-max` for `TTIabd`.
 
 ## Persistence and replay
 
-By default, decisions are saved to `output/reviews/<source-stem>.review.json`
-relative to the launching directory. Relaunch the same command with the same
-source, channels and options to resume. The JSON file stores decisions and
+By default, decisions are saved to
+`output/reviews/<source-stem>-<source-hash>-<analysis-hash>.review.json`
+relative to the launching directory. The two 8-character hashes identify the
+recording content and the analysis settings, so recordings with the same name
+in different folders, or the same recording analysed with different settings,
+get separate files. Relaunch the same command with the same source, channels
+and options to resume. Pass `--review-file` to choose the path or to open an
+existing review explicitly. A review saved under the earlier
+`<source-stem>.review.json` name is reported at launch and opens with
+`--review-file`. The JSON file stores decisions and
 reasons, cycle boundaries, analysis settings, source filename, source SHA-256 and an analysis
 fingerprint. Changed source data, settings or markers cause a mismatch error.
 Use a separate review file for a different analysis.

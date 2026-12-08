@@ -532,6 +532,54 @@ def test_review_cli_reuses_batch_configuration(monkeypatch, tmp_path, capsys):
     assert (log["n_total"], log["n_excluded"]) == (11, 1)
 
 
+def test_review_cli_default_paths_separate_sources_and_settings(
+    monkeypatch, tmp_path, capsys
+):
+    text = (
+        Path(__file__).resolve().parents[1]
+        / "examples"
+        / "data"
+        / "labchart_file_vs.example.txt"
+    ).read_text()
+    first, second = tmp_path / "a" / "session.txt", tmp_path / "b" / "session.txt"
+    for path, content in (
+        (first, text),
+        (second, text.replace("TopValue=\t2.56", "TopValue=\t2.57")),
+    ):
+        path.parent.mkdir()
+        path.write_text(content)
+    monkeypatch.chdir(tmp_path)
+    opened = []
+    monkeypatch.setattr(
+        "resp_metrics.review.create_app",
+        lambda data, review_file, **_: opened.append(review_file)
+        or SimpleNamespace(run=lambda **_: None),
+    )
+
+    def launch(*args):
+        monkeypatch.setattr("sys.argv", ["resp-metrics-review", *map(str, args)])
+        main()
+        return opened[-1]
+
+    default = launch(first)
+    assert default.parent == Path("output/reviews")
+    assert default.name.startswith("session-") and default.suffix == ".json"
+    assert launch(first) == default
+    assert launch(second) != default
+    assert launch(first, "--pressure-col", "Pressure") != default
+    explicit = tmp_path / "chosen.review.json"
+    assert launch(first, "--review-file", explicit) == explicit
+
+    legacy = Path("output/reviews/session.review.json")
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("{}")
+    capsys.readouterr()
+    launch(first)
+    assert "Earlier review found at output/reviews/session.review.json" in (
+        capsys.readouterr().out
+    )
+
+
 def test_review_cli_rejects_unknown_configuration_keys(monkeypatch, tmp_path, capsys):
     config = tmp_path / "config.json"
     config.write_text(json.dumps(dict(flow_column="Flow")))

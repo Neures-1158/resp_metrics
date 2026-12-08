@@ -20,6 +20,13 @@ unavailable. Use `Ppeak_minus_PEEP` for the peak pressure difference.
 Replace references to `dP_fallback` with `plateau_missing` when checking which
 cycles have a valid peak and PEEP but no plateau.
 
+### Default review file names
+
+Without `--review-file`, the review CLI saves to
+`output/reviews/<source-stem>-<source-hash>-<analysis-hash>.review.json`. A
+review saved under the earlier `<source-stem>.review.json` name is not opened
+automatically. The command reports it, and `--review-file` opens it.
+
 ### Batch status and channel checks
 
 A batch record without any complete cycle is logged as `empty` instead of

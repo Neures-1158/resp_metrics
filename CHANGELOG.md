@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Name default review files after the recording stem, the source hash and the
+  analysis fingerprint so that different recordings or settings no longer
+  share a file. Reviews saved under the earlier name are reported at launch.
+
 - Accept the batch JSON configuration in the review CLI with a repeatable
   `--config`. Files apply in order and command-line options take precedence.
   Unknown option keys are rejected in both commands with the accepted list.

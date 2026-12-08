@@ -1199,6 +1199,17 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
     return app
 
 
+REVIEW_DIR = Path("output/reviews")
+
+
+def default_review_file(data):
+    """Return a review path unique to the source content and analysis settings."""
+    return REVIEW_DIR / (
+        f"{data.source.stem}-{data.source_sha256[:8]}-{data.fingerprint[:8]}"
+        ".review.json"
+    )
+
+
 def main():
     """Launch an offline, loopback-only review of a recording or bundled demo."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1295,11 +1306,17 @@ def main():
     if args.inspiratory_flow is not None:
         options["inspiratory_flow_positive"] = args.inspiratory_flow == "positive"
     options.setdefault("flow_col", "Flow")
-    review_file = args.review_file or Path("output/reviews") / (
-        source.stem + ".review.json"
-    )
+    review_file = args.review_file
     try:
         data = ReviewData(source, adichtion=args.adichtion, **options)
+        if review_file is None:
+            review_file = default_review_file(data)
+            legacy = REVIEW_DIR / f"{data.source.stem}.review.json"
+            if legacy.exists() and not review_file.exists():
+                print(
+                    f"Earlier review found at {legacy}. "
+                    "Pass it with --review-file to resume it."
+                )
         parameters = data.result["analysis"]["parameters"]
         print(
             "Settings: "
