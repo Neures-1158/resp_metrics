@@ -48,7 +48,7 @@ def read_options(path):
     """Read a JSON object of analysis options shared by batch and review."""
     path = Path(path)
     try:
-        options = json.loads(path.read_text())
+        options = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError(f"{path} is not valid JSON: {exc}") from exc
     return validate_options(options, str(path))

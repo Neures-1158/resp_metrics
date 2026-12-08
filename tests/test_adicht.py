@@ -1,6 +1,7 @@
 """Verify the native import boundary without requiring the external converter."""
 
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 
@@ -123,12 +124,14 @@ def test_native_import_missing_converter(chart, monkeypatch):
 def test_converter_falls_back_to_tool_dirs_and_module(monkeypatch, tmp_path):
     from resp_metrics import _adicht
 
-    tool = tmp_path / "adichtion"
+    tool = tmp_path / ("adichtion.bat" if os.name == "nt" else "adichtion")
     tool.write_text("#!/bin/sh\n")
     tool.chmod(0o755)
     monkeypatch.setattr(_adicht, "_TOOL_DIRS", (str(tmp_path),))
     monkeypatch.setenv("PATH", "/nonexistent")
-    assert _adicht._converter(None) == ([str(tool.resolve())], None)
+    prefix, env = _adicht._converter(None)
+    # Windows paths compare without case; PATHEXT may change that of the suffix.
+    assert Path(prefix[0]) == tool.resolve() and env is None
     monkeypatch.setattr(_adicht, "_TOOL_DIRS", ())
     monkeypatch.setattr(_adicht, "find_spec", lambda name: object())
     assert _adicht._converter(None)[0][1:] == ["-m", "adichtion"]

@@ -130,7 +130,7 @@ class Api:
         path = self._dialog("SAVE", ("Configuration (*.json)",), save_filename=name)
         if path is None:
             return False
-        path.write_text(json.dumps(options, indent=2) + "\n")
+        path.write_text(json.dumps(options, indent=2) + "\n", encoding="utf-8")
         return {"path": str(path)}
 
     @_errors_as_messages

@@ -575,9 +575,7 @@ def test_review_cli_default_paths_separate_sources_and_settings(
     legacy.write_text("{}")
     capsys.readouterr()
     launch(first)
-    assert "Earlier review found at output/reviews/session.review.json" in (
-        capsys.readouterr().out
-    )
+    assert f"Earlier review found at {legacy}" in capsys.readouterr().out
 
 
 def test_review_shows_named_ratings_from_config_and_cli(monkeypatch, tmp_path, capsys):

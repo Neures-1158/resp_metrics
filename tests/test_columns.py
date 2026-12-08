@@ -156,5 +156,5 @@ def test_unknown_columns_are_rejected():
 
 
 def test_docs_match_the_dictionary():
-    text = (ROOT / "docs" / "columns.md").read_text()
+    text = (ROOT / "docs" / "columns.md").read_text(encoding="utf-8")
     assert markdown() in text, "Run python scripts/column_docs.py"
