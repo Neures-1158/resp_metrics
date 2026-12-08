@@ -188,3 +188,116 @@ def test_summary_missing_volume_and_multiple_groups():
     assert a["duration_s"] == 6
     assert a["volume_duration_s"] == 2
     assert a["VE"] == 15
+
+
+def test_labchart_decimal_commas_in_analysis_and_review(tmp_path):
+    from hashlib import sha256
+
+    from resp_metrics.review_data import ReviewData
+
+    header = (
+        "Interval=\t0.5 s\nTimeFormat=\tStartOfBlock\n"
+        "ChannelTitle=\tFlow\tPressure, airway\nUnitName=\tL/s\tcmH2O\n"
+    )
+    lines = [
+        ("-0.5", "0", "5.5", ""),
+        ("0", "-1.0", "5.5", "#* INSPI"),
+        ("0.5", "-1.0", "6.5", ""),
+        ("1.0", "0", "5.5", "#* EXPI"),
+        ("1.5", "1.0", "5.5", "#* note 1,5"),
+        ("1.75", "#* short note 2,5"),
+        ("2.0", "0", "5.5", "#* INSPI"),
+    ]
+    dot = tmp_path / "dot.txt"
+    comma = tmp_path / "comma.txt"
+    dot.write_text(header + "\n".join("\t".join(row) for row in lines) + "\n")
+    comma.write_text(
+        header.replace("0.5 s", "0,5 s")
+        + "\n".join(
+            "\t".join(
+                (
+                    field.replace(".", ",")
+                    if index < 3 and not field.startswith("#*")
+                    else field
+                )
+                for index, field in enumerate(row)
+            )
+            for row in lines
+        )
+        + "\n"
+    )
+    options = dict(flow_col="Flow", pressure_col="Pressure, airway")
+    reference = compute_from_labchart(dot, **options)
+    review = ReviewData(comma, **options)
+    for key in ("cycles", "ventilatory", "qc"):
+        pd.testing.assert_frame_equal(reference[key], review.result[key][1])
+    assert review.result["ventilatory"][1].iloc[0]["VT"] == pytest.approx(0.75)
+    assert review.lc.metadata["Interval_s"] == 0.5
+    assert "note 1,5" in review.lc.comments["Comment"].tolist()
+    assert "short note 2,5" in review.lc.comments["Comment"].tolist()
+    assert review.source_sha256 == sha256(comma.read_bytes()).hexdigest()
+
+
+def test_optional_gas_exchange_channels(tmp_path):
+    recording = tmp_path / "gas_exchange.txt"
+    recording.write_text(
+        "Interval=\t0.5 s\nTimeFormat=\tStartOfBlock\n"
+        "ChannelTitle=\tFlow\tCO2\tSat\nUnitName=\tL/s\tmmHg\t%\n"
+        "0\t-1\t70\t98\t#* INSPI\n"
+        "0.5\t-1\t60\t0\n"
+        "1\t1\t40\t96\t#* EXPI\n"
+        "1.5\t1\t45\t105\n"
+        "2\t-1\t99\t90\t#* INSPI\n"
+        "2.5\t-1\t80\t92\n"
+        "3\t1\t-1\t*\t#* EXPI\n"
+        "3.5\t1\t*\t94\n"
+        "4\t0\t50\t100\t#* INSPI\n"
+    )
+    result = compute_from_labchart(
+        recording,
+        flow_col="Flow",
+        petco2_col="CO2",
+        spo2_col="Sat",
+        output_dir=tmp_path / "output",
+    )
+    breaths = result["ventilatory"]
+    np.testing.assert_allclose(breaths["PetCO2"], [45, np.nan])
+    np.testing.assert_allclose(breaths["SpO2"], [97, 92])
+    summary = summarize_cycles(breaths).iloc[0]
+    assert summary["PetCO2_n"] == 1
+    assert summary["PetCO2_mean"] == 45
+    assert summary["SpO2_median"] == 94.5
+    exported = pd.read_csv(next(Path(result["run_dir"]).glob("*_metrics_block1.csv")))
+    pd.testing.assert_frame_equal(
+        exported[["PetCO2", "SpO2"]], breaths[["PetCO2", "SpO2"]]
+    )
+
+    without_channels = compute_from_labchart(recording, flow_col="Flow")
+    assert {"PetCO2", "SpO2"}.isdisjoint(without_channels["ventilatory"].columns)
+    with pytest.raises(ValueError, match="missing channel 'missing'"):
+        compute_from_labchart(recording, flow_col="Flow", spo2_col="missing")
+
+
+def test_vas_uses_inspiration_sample_in_recorded_scale(tmp_path):
+    recording = tmp_path / "perception.txt"
+    recording.write_text(
+        "Interval=\t0.5 s\nTimeFormat=\tStartOfBlock\n"
+        "ChannelTitle=\tFlow\tVAS S\tVAS A\nUnitName=\tL/s\t\t\n"
+        "0\t-1\t-0.01\t0\t#* INSPI\n"
+        "0.5\t-1\t4\t2\n"
+        "1\t1\t3\t6\t#* EXPI\n"
+        "1.5\t1\t4\t9\n"
+        "2\t-1\t2.75\t*\t#* INSPI\n"
+        "2.5\t-1\t5\t2\n"
+        "3\t1\t7\t5\t#* EXPI\n"
+        "4\t0\t8\t8\t#* INSPI\n"
+    )
+    result = compute_from_labchart(
+        recording, flow_col="Flow", vas_s_col="VAS S", vas_a_col="VAS A"
+    )
+    breaths = result["ventilatory"]
+    np.testing.assert_allclose(breaths["VAS_S"], [-0.01, 2.75])
+    np.testing.assert_allclose(breaths["VAS_A"], [0, np.nan])
+    summary = summarize_cycles(breaths).iloc[0]
+    assert summary["VAS_S_mean"] == pytest.approx(1.37)
+    assert summary["VAS_A_n"] == 1

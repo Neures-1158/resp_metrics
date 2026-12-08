@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Link the runnable CLI example and show how to configure optional gas exchange
+  and VAS channels for batch analysis.
+
+- Accept decimal points and commas in tab-delimited LabChart text exports.
+
 - Show `VT_Ti` in Dash cycle review and its mean in block summaries.
 
 - Allow the recorded inspiratory flow sign to be set independently of mechanical
@@ -44,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for both single-cycle and mean-cycle views.
 
 ### Added
+
+- Add optional VAS S and VAS A measurements at INSPI to cycle metrics and summaries.
+
+- Support recorded PetCO2 and SpO2 channels in cycle metrics, CSV exports,
+  batch summaries and Dash review.
 
 - Show how to launch Dash and replay saved review decisions in the example notebook.
 

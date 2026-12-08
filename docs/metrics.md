@@ -69,6 +69,34 @@ For `VE` the difference also depends on how volume varies with duration.
 `VT_Ti_mean` in the summary is the arithmetic mean of valid per-cycle
 `VT_Ti` values (L/s).
 
+## Gas exchange
+
+Select optional calibrated channels by name with `petco2_col` (mmHg) and
+`spo2_col` (%). Both metrics appear in the breath-by-breath table and CSV.
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `PetCO2` | Maximum finite nonnegative sample from `EXPI` up to the next `INSPI` | mmHg |
+| `SpO2` | Median of finite samples greater than 0 and at most 100, from `INSPI` up to the next `INSPI` | % |
+
+Both windows include their starting marker and exclude the next `INSPI`.
+A window without valid samples returns `NaN`. The PetCO2 rule is a peak
+reduction of the supplied channel. It makes no plateau or signal delay
+correction. Check that the selected channel and its timing are appropriate
+for the recorded device and protocol.
+
+`summarize_cycles` reports mean, median and valid cycle counts for both metrics.
+Dash block review shows the mean of per-cycle PetCO2 and the median of
+per-cycle SpO2 medians. Each valid retained cycle contributes one value.
+
+## Visual analogue scales
+
+Use `vas_s_col` and `vas_a_col` to select the recorded VAS channels. `VAS_S` and
+`VAS_A` are the recorded values at the sample nearest `INSPI`. They preserve
+the source scale and sign. Apply any conversion to a study scale using the
+recording calibration. Missing or nonfinite samples produce `NaN`. Block
+summaries report the number of valid cycles and their arithmetic mean and median.
+
 ## Respiratory effort
 
 Supply `pes_col` to `compute_from_labchart()` to enable effort measurements.

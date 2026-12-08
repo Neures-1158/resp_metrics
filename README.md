@@ -63,7 +63,7 @@ resp-metrics-batch examples/batch/recordings.csv \
 
 Each batch run writes analysis CSVs, a summary and a per-recording log. Include
 saved review files in the manifest to apply manual decisions to the results.
-[Batch manifest and options](docs/batch.md)
+[Example manifest](examples/batch/recordings.csv) · [Example JSON configuration](examples/batch/analysis.json) · [Batch configuration guide](docs/batch.md#configure-your-own-recordings)
 
 ### Python and Jupyter
 
@@ -100,6 +100,8 @@ block summaries, visual review in Dash, and CSV export.
   volumes, minute ventilation, and peak flows. For spontaneous breathing, a mouth
   pressure channel adds pressure swing, mean inspiratory pressure, and a
   pressure–time product.
+- **Gas exchange.** Select recorded PetCO2 and SpO2 channels to report values
+  per breath and in block summaries. [Definitions](docs/metrics.md#gas-exchange)
 - **Respiratory effort.** Oesophageal, gastric, and transdiaphragmatic pressures
   support pressure swings, pressure–time products, and diaphragm and abdominal
   tension–time indices. Oesophageal pressure and flow support a work-of-breathing
@@ -132,7 +134,8 @@ give the reference pressures, integration windows, and quality flag.
 
 Timestamps are in seconds from the first sample of each block. Account for that
 offset when comparing the output with a LabChart display that starts at a negative
-time. LabChart text files are read with [labchart_parser](https://github.com/Neures-1158/labchart_txt_parser).
+time. Tab-delimited LabChart text exports can use decimal points or commas.
+LabChart text files are read with [labchart_parser](https://github.com/Neures-1158/labchart_txt_parser).
 
 ## Organize a study
 

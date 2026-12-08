@@ -1,0 +1,59 @@
+"""Normalise decimal commas for the LabChart text parser."""
+
+import re
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+_NUMBER = re.compile(rb"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?")
+_COMMA_NUMBER = re.compile(rb"([ \t]*[+-]?(?:\d+,\d*|,\d+)(?:[eE][+-]?\d+)?)(?=\s|$)")
+
+
+def _normalise_line(line, width):
+    content = line.rstrip(b"\r\n")
+    fields = content.split(b"\t", width)
+    if fields[0] in (b"Interval=", b"ExcelDateTime=") and len(fields) > 1:
+        match = _COMMA_NUMBER.match(fields[1])
+        if match:
+            fields[1] = match[0].replace(b",", b".") + fields[1][match.end() :]
+    elif _NUMBER.fullmatch(fields[0].strip()):
+        # Short annotation rows contain a timestamp followed by free text.
+        count = width if len(fields) >= width else 1
+        for index in range(count):
+            if b"," in fields[index] and _NUMBER.fullmatch(fields[index].strip()):
+                fields[index] = fields[index].replace(b",", b".")
+    else:
+        return line
+    return b"\t".join(fields) + line[len(content) :]
+
+
+def _normalised_lines(stream):
+    width = None
+    for line in stream:
+        if line.startswith(b"ChannelTitle=\t"):
+            width = line.count(b"\t") + 1
+        elif width is None and _NUMBER.fullmatch(line.split(b"\t", 1)[0].strip()):
+            width = line.count(b"\t") + 1
+        yield line, _normalise_line(line, width or 2) if b"," in line else line
+
+
+@contextmanager
+def decimal_compatible_path(path):
+    """Provide a parser input while retaining the original source for provenance."""
+    source = Path(path)
+    if source.suffix.lower() not in (".txt", ".text") or not source.is_file():
+        yield path
+        return
+
+    with source.open("rb") as original:
+        if not any(raw != converted for raw, converted in _normalised_lines(original)):
+            yield path
+            return
+        original.seek(0)
+        with TemporaryDirectory(prefix="resp-metrics-txt-") as directory:
+            normalised = Path(directory) / source.name
+            with normalised.open("wb") as target:
+                target.writelines(
+                    converted for _, converted in _normalised_lines(original)
+                )
+            yield normalised

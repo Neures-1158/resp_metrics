@@ -9,6 +9,32 @@ resp-metrics-batch examples/batch/recordings.csv \
   --output output/batch
 ```
 
+The bundled [recording manifest](../examples/batch/recordings.csv) and
+[JSON configuration](../examples/batch/analysis.json) work with the public recordings.
+
+## Configure your own recordings
+
+Copy the example manifest and JSON. Set the recording paths in the CSV and
+use the exact LabChart channel names in the JSON. This configuration is an
+example for an export with flow, mouth pressure, PetCO2 and two VAS channels.
+
+```json
+{
+  "flow_col": "FLOW",
+  "flow_unit": "L/s",
+  "pressure_col": "PRESSION",
+  "insp_label": "INSP",
+  "expi_label": "EXPI",
+  "petco2_col": "PetCO2",
+  "vas_s_col": "VAS S",
+  "vas_a_col": "VAS A"
+}
+```
+
+Include only optional channels present in the recording. For a saturation
+channel, add `"spo2_col": "SpO2"` using its actual name. Set `insp_label` and
+`expi_label` to match your annotations. The defaults are `INSPI` and `EXPI`.
+
 The CSV requires `source`, `participant` and `session`. IDs are read as strings,
 including leading zeros. Optional columns are `condition`, `windows`,
 `options_file` and `review_file`. Paths in these columns are relative to the
@@ -17,7 +43,8 @@ channel names, flow units and both breathing modes.
 
 - `--config` supplies a JSON object of common `compute_from_labchart` options.
   A row's `options_file` overrides those options. Batch processing controls its
-  output directories.
+  output directories. Add `petco2_col` or `spo2_col` to name optional
+  [gas exchange channels](metrics.md#gas-exchange).
 - `condition` assigns a fixed condition to all selected blocks of that record.
   Without it, labels are the block identifiers. Alternatively, `windows` points
   to a CSV with `block,condition,start,end`. Use one of these two approaches per

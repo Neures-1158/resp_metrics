@@ -60,10 +60,19 @@ def validate_adicht(lc, records, options):
     )
     flow = options["flow_col"]
     flow_override = options.get("flow_unit")
+    channel_units = {
+        "pressure_col": "cmH2O",
+        "pes_col": "cmH2O",
+        "pga_col": "cmH2O",
+        "pdi_col": "cmH2O",
+        "volume_col": "L",
+        "petco2_col": "mmHg",
+        "spo2_col": "%",
+        "vas_s_col": None,
+        "vas_a_col": None,
+    }
     channels = {
-        key: options[key]
-        for key in ("pressure_col", "pes_col", "pga_col", "pdi_col", "volume_col")
-        if options.get(key) is not None
+        key: options[key] for key in channel_units if options.get(key) is not None
     }
     labels = {
         options.get("insp_label", "INSPI").strip().upper(),
@@ -101,9 +110,9 @@ def validate_adicht(lc, records, options):
                 f"Use the calibrated stored flow unit. {TXT_HELP}"
             ) from exc
         for key, channel in channels.items():
-            expected = "L" if key == "volume_col" else "cmH2O"
+            expected = channel_units[key]
             unit = declared[channel].lower().replace(" ", "").replace("₂", "2")
-            if unit != expected.lower():
+            if expected is not None and unit != expected.lower():
                 raise ValueError(
                     f"Block {number}: {channel!r} has unit {declared[channel]!r}, "
                     f"expected {expected}. {TXT_HELP}"

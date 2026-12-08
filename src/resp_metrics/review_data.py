@@ -14,6 +14,7 @@ from labchart_parser import LabChartFile
 from labchart_parser.exceptions import FileParsingError, NoDataError
 
 from ._adicht import TXT_HELP, export_adicht, validate_adicht
+from ._labchart import decimal_compatible_path
 from .api import compute_from_labchart
 from .effort import effort_from_cycles
 from .summary import summarize_cycles
@@ -61,7 +62,8 @@ class ReviewData:
                 )
         else:
             self.result = compute_from_labchart(self.source, **options)
-            self.lc = LabChartFile.from_file(self.source)
+            with decimal_compatible_path(self.source) as parser_path:
+                self.lc = LabChartFile.from_file(parser_path)
         if checksum != _digest(self.source):
             raise ValueError(
                 "The source changed while loading. Open the recording again."

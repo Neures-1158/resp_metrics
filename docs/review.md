@@ -30,6 +30,9 @@ inspiratory flow by default, and `--port 8051` to choose another local port.
 Use `--inspiratory-flow positive` or `--inspiratory-flow negative` to override
 the recorded flow convention independently of the mechanics mode.
 Channel names and units follow the analysis API. Pressure is in cmH₂O.
+Use `--petco2-col PetCO2` and `--spo2-col SpO2` to include calibrated
+[gas exchange channels](metrics.md#gas-exchange) in cycle review and block summaries. Use `--vas-s-col "VAS S"` and
+`--vas-a-col "VAS A"` for recorded [VAS channels](metrics.md#visual-analogue-scales).
 The server binds to `127.0.0.1` with local assets.
 
 ## Open a native LabChart recording (experimental)

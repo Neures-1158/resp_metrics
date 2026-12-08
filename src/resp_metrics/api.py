@@ -25,8 +25,9 @@ from typing import TYPE_CHECKING
 import numpy as np
 from labchart_parser import LabChartFile
 
+from ._labchart import decimal_compatible_path
 from .cycles import _cycles_with_quality
-from .utils import convert_flow_unit
+from .utils import convert_flow_unit, nearest_idx
 from .ventilatory import ventilatory_from_cycles
 
 if TYPE_CHECKING:
@@ -77,6 +78,23 @@ _EFFORT_COLS = [
 ]
 
 
+def _gas_exchange_per_cycle(frame, cycles, channel, start, reduce, *, percent=False):
+    time = frame["time_block"].to_numpy()
+    values = frame[channel].to_numpy(dtype=float)
+    starts = np.searchsorted(time, cycles[start].to_numpy())
+    stops = np.searchsorted(time, cycles["t_next_inspi"].to_numpy())
+    results = []
+    for lo, hi in zip(starts, stops, strict=True):
+        samples = values[lo:hi]
+        valid = np.isfinite(samples)
+        if percent:
+            valid &= (samples > 0) & (samples <= 100)
+        else:
+            valid &= samples >= 0
+        results.append(reduce(samples[valid]) if valid.any() else np.nan)
+    return dict(zip(cycles["n_cycle"], results, strict=True))
+
+
 def _process_single_block(
     lc: LabChartFile,
     block: int,
@@ -88,6 +106,10 @@ def _process_single_block(
     pes_col: str | None,
     pga_col: str | None,
     pdi_col: str | None,
+    petco2_col: str | None,
+    spo2_col: str | None,
+    vas_s_col: str | None,
+    vas_a_col: str | None,
     pdi_max: float | None,
     pga_max: float | None,
     mechanically_ventilated: bool,
@@ -118,6 +140,10 @@ def _process_single_block(
         Name of the gastric pressure column.
     pdi_col : str or None
         Name of the transdiaphragmatic pressure column.
+    petco2_col, spo2_col : str or None
+        Optional recorded gas exchange channels.
+    vas_s_col, vas_a_col : str or None
+        Optional recorded VAS channels.
     pdi_max : float or None
         Maximal transdiaphragmatic pressure (cmH2O) used to normalise TTIdi.
     pga_max : float or None
@@ -269,6 +295,25 @@ def _process_single_block(
             ]
             venteff = _with_block_columns(vent[eff_cols].copy(), block, block_name)
 
+    if petco2_col is not None:
+        vent["PetCO2"] = vent["n_cycle"].map(
+            _gas_exchange_per_cycle(df_block, cycles, petco2_col, "t_expi", np.max)
+        )
+    if spo2_col is not None:
+        vent["SpO2"] = vent["n_cycle"].map(
+            _gas_exchange_per_cycle(
+                df_block, cycles, spo2_col, "t_inspi", np.median, percent=True
+            )
+        )
+
+    if vas_s_col is not None or vas_a_col is not None:
+        time = df_block["time_block"].to_numpy()
+        indices = [nearest_idx(time, onset) for onset in vent["t_inspi"]]
+        for metric, channel in (("VAS_S", vas_s_col), ("VAS_A", vas_a_col)):
+            if channel is not None:
+                samples = df_block[channel].to_numpy(dtype=float)[indices]
+                vent[metric] = np.where(np.isfinite(samples), samples, np.nan)
+
     for flag in ("pes_artifact", "plateau_missing"):
         if flag in vent:
             quality_summary[flag + "_count"] = int(vent[flag].fillna(False).sum())
@@ -318,6 +363,10 @@ def compute_from_labchart(
     pes_col: str | None = None,
     pga_col: str | None = None,
     pdi_col: str | None = None,
+    petco2_col: str | None = None,
+    spo2_col: str | None = None,
+    vas_s_col: str | None = None,
+    vas_a_col: str | None = None,
     pdi_max: float | None = None,
     pga_max: float | None = None,
     mechanically_ventilated: bool = False,
@@ -361,6 +410,15 @@ def compute_from_labchart(
     pdi_col : str or None, default None
         Name of a recorded transdiaphragmatic pressure column (cmH2O). When
         omitted, Pdi is derived from ``pga_col - pes_col`` if both are given.
+    petco2_col : str or None, default None
+        Recorded PetCO2 channel in mmHg. Take the maximum finite nonnegative
+        sample in the expiration window.
+    spo2_col : str or None, default None
+        Recorded SpO2 channel in percent. Take the median of samples in
+        (0, 100] over each complete cycle.
+    vas_s_col, vas_a_col : str or None, default None
+        Recorded VAS channels. Take the sample nearest INSPI in the
+        original recording units.
     pdi_max : float or None, default None
         Maximal transdiaphragmatic pressure (cmH2O) measured during a maximal
         manoeuvre. Required to normalise TTIdi; otherwise TTIdi is NaN.
@@ -411,7 +469,8 @@ def compute_from_labchart(
         QC tables follow the same single/multi-block structure as metric tables.
     """
     # Load the file
-    lc = LabChartFile.from_file(path)
+    with decimal_compatible_path(path) as parser_path:
+        lc = LabChartFile.from_file(parser_path)
 
     if output_dir is not None and output_prefix is None:
         output_prefix = Path(path).stem
@@ -431,7 +490,18 @@ def compute_from_labchart(
     unit_details = {}
     for number in selected:
         frame = lc.get_block_df(number)
-        for channel in (flow_col, volume_col, pressure_col, pes_col, pga_col, pdi_col):
+        for channel in (
+            flow_col,
+            volume_col,
+            pressure_col,
+            pes_col,
+            pga_col,
+            pdi_col,
+            petco2_col,
+            spo2_col,
+            vas_s_col,
+            vas_a_col,
+        ):
             if channel is not None and channel not in frame.columns:
                 raise ValueError(
                     f"Block {number}: missing channel {channel!r}. Available: {list(frame.columns)}"
@@ -487,6 +557,10 @@ def compute_from_labchart(
             pes_col=pes_col,
             pga_col=pga_col,
             pdi_col=pdi_col,
+            petco2_col=petco2_col,
+            spo2_col=spo2_col,
+            vas_s_col=vas_s_col,
+            vas_a_col=vas_a_col,
             pdi_max=pdi_max,
             pga_max=pga_max,
             mechanically_ventilated=mechanically_ventilated,
@@ -525,6 +599,14 @@ def compute_from_labchart(
         pga_nadir_frac=1 / 3,
         pdi_ee_min=-5.0,
     )
+    if petco2_col is not None:
+        parameters["petco2_col"] = petco2_col
+    if spo2_col is not None:
+        parameters["spo2_col"] = spo2_col
+    if vas_s_col is not None:
+        parameters["vas_s_col"] = vas_s_col
+    if vas_a_col is not None:
+        parameters["vas_a_col"] = vas_a_col
     if inspiratory_flow_positive is not None:
         parameters["inspiratory_flow_positive"] = inspiratory_flow_positive
     result["analysis"] = dict(

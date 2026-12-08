@@ -63,6 +63,10 @@ _METRICS = {
     "Te": ("Time from EXPI to the next INSPI.", "s"),
     "Ti_Ttot": ("Inspiratory duty cycle (Ti / Ttot)", ""),
     "Ttot": ("Cycle duration", "s"),
+    "PetCO2": ("Maximum recorded PetCO₂ from EXPI to the next INSPI", "mmHg"),
+    "SpO2": ("Median valid oxygen saturation during the cycle", "%"),
+    "VAS_S": ("Recorded VAS S value nearest INSPI, in the original scale", ""),
+    "VAS_A": ("Recorded VAS A value nearest INSPI, in the original scale", ""),
     "PIF": ("Peak inspiratory flow", "L/s"),
     "PEF": ("Peak expiratory flow", "L/s"),
     "dPes": (
@@ -131,6 +135,8 @@ _PTP_HELP = "Each PTP rate and its mean per cycle use the same valid cycles."
 def _metric_groups():
     return (
         ("Ventilation", _VENTILATION),
+        ("Gas exchange", ("PetCO2", "SpO2")),
+        ("Perception", ("VAS_S", "VAS_A")),
         (
             "Inspiratory effort",
             (
@@ -1056,6 +1062,8 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
                         title.rstrip(".")
                         + ". Sum over valid cycles divided by their total duration in minutes."
                     )
+                elif key.endswith("_median"):
+                    title = title.rstrip(".") + ". Median across valid cycles."
                 elif key.endswith("_mean"):
                     title = title.rstrip(".") + ". Mean across valid cycles."
                 rows.append(
@@ -1105,7 +1113,8 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
                         )
                     )
                 else:
-                    fields.append((base + "_mean", base, unit, base + "_n", None))
+                    statistic = "_median" if base == "SpO2" else "_mean"
+                    fields.append((base + statistic, base, unit, base + "_n", None))
             fields = [
                 field
                 for field in fields
@@ -1196,8 +1205,10 @@ def main():
     parser.add_argument("--demo", choices=["pressures", "spontaneous", "mechanical"])
     parser.add_argument("--flow-col")
     parser.add_argument("--flow-unit")
-    for channel in ("pressure", "volume", "pes", "pga", "pdi"):
+    for channel in ("pressure", "volume", "pes", "pga", "pdi", "petco2", "spo2"):
         parser.add_argument(f"--{channel}-col")
+    parser.add_argument("--vas-s-col")
+    parser.add_argument("--vas-a-col")
     parser.add_argument("--pdi-max", type=float, help="Measured maximum Pdi (cmH₂O)")
     parser.add_argument("--pga-max", type=float, help="Measured maximum Pga (cmH₂O)")
     parser.add_argument("--mechanically-ventilated", action="store_true", default=None)
@@ -1245,6 +1256,10 @@ def main():
         "pes_col",
         "pga_col",
         "pdi_col",
+        "petco2_col",
+        "spo2_col",
+        "vas_s_col",
+        "vas_a_col",
         "pdi_max",
         "pga_max",
         "block",
