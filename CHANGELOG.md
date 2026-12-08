@@ -96,6 +96,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add a prototype macOS desktop app. `resp-metrics-desktop` and the bundled
+  `resp_metrics.app` open a recording and an optional batch JSON configuration
+  from file dialogs and show the cycle review in a native window. The `desktop`
+  extra installs pywebview and `packaging/macos/build_app.sh` builds the app
+  with PyInstaller.
+
 - Write `columns.csv` with the unit, definition, window and aggregation of every
   exported column next to each analysis and batch output, and document the
   columns in `docs/columns.md`, generated from `resp_metrics.columns`.

@@ -34,10 +34,12 @@ Issues = "https://github.com/Neures-1158/resp_metrics/issues"
 [project.scripts]
 resp-metrics-batch = "resp_metrics.batch:main"
 resp-metrics-review = "resp_metrics.review:main"
+resp-metrics-desktop = "resp_metrics.desktop:main"
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.5"]
 review = ["dash>=3.0,<5", "plotly>=6,<7"]
+desktop = ["dash>=3.0,<5", "plotly>=6,<7", "pywebview>=5,<7"]
 dev = [
   "pytest>=7",
   "pytest-cov>=4.0",

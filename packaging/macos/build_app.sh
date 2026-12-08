@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Build an unsigned resp_metrics.app for the current Mac architecture.
+# Run from the repository root after: uv pip install -e ".[desktop]" pyinstaller
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+pyinstaller --noconfirm --clean --windowed \
+  --name resp_metrics \
+  --osx-bundle-identifier org.neures.resp_metrics \
+  --distpath build/macos/dist --workpath build/macos/work --specpath build/macos \
+  --collect-all dash \
+  --collect-all plotly \
+  --collect-data resp_metrics \
+  --copy-metadata resp_metrics \
+  --copy-metadata labchart_parser \
+  --copy-metadata numpy \
+  --copy-metadata pandas \
+  packaging/macos/launcher.py
+echo "Built build/macos/dist/resp_metrics.app"

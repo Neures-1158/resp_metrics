@@ -170,7 +170,7 @@ launch. A new recording is selected by launching the command with its path.
 Use **Save review** to persist the decisions, or **Export retained breaths
 (CSV)** for a table of the current block. For reproducible bulk output, list the
 recordings and their review files in the manifest and run the batch command.
-[Dash guide](docs/review.md) · [Batch guide](docs/batch.md)
+[Dash guide](docs/review.md) · [Batch guide](docs/batch.md) · [macOS desktop app (prototype)](docs/desktop.md)
 
 ![Dash review of the public pressure example, with the block overview, synchronized signals and block summary.](img/dash-review.png)
 
