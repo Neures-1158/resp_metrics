@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Read a channel's unit from the `Range` header line when `UnitName` is empty
+  or `*` and the range is in a physical unit, for unit checks, the flow unit
+  and the desktop channel menus. Ranges in volts are ignored. The diagnostics
+  record the header line used.
+
 - Install the review extra in the README quick start, explain how to open the
   example notebook, and explain the demo requirement when `--demo` runs from an
   installed package without the example recordings.

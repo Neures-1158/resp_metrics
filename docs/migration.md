@@ -36,6 +36,14 @@ column names, or choose descriptive names. The analysis settings then differ,
 so a review saved with the old options needs a new review file. In the review
 CLI, replace `--vas-s-col` with `--rating VAS_S=CHANNEL`.
 
+### Units from the Range header line
+
+Channels whose `UnitName` is `*` but whose `Range` gives a physical unit now
+have that unit checked. A pressure range in mmHg or kPa therefore stops the
+analysis, and a flow range such as `L/min` sets the flow unit when `flow_unit`
+is omitted. In the second case the recorded analysis settings change, so a
+review saved earlier for that recording needs a new review file.
+
 ### Batch status and channel checks
 
 A batch record without any complete cycle is logged as `empty` instead of
