@@ -7,7 +7,185 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0]
+## [0.3.0] - 2026-12-08
+
+### Changed
+
+- Add `cycle_source` to place INSPI and EXPI automatically, from flow zero
+  crossings (`"flow"`, for unloaded breathing) or from the onset of the
+  fall and rise of Pes (`"pes"`, the start of the inspiratory effort, for
+  loaded breathing). Detected markers replace the cycle comments and are
+  checked in the review. Also available in the app setup and in the JSON
+  options of the command-line tools.
+- Add `compute_maneuvers` to measure MIP (peak and best 1 s mean) and
+  twitch pressure swings, with twitches located on the stimulation channel.
+  The desktop app shows them with their traces and saves them as CSV.
+- Export the mean cycle of the retained breaths as CSV from the review, and
+  name each block in the block menu by its first comment.
+- Read `.adicht` files in memory when the adichtion library is installed,
+  without writing and parsing a text export (5 s instead of 26 s for a
+  1 GB export). The analysis records `reader: in-memory`.
+- Name each block in the outputs by its first comment that is not a cycle
+  marker (`vs`, `e_40_1`…) unless `block_names` is given. MIP and twitch
+  tables use the same `block_name` column and show the pre-stimulation
+  baselines.
+- Add `flow_lowpass_hz`, an optional zero-phase low-pass on the flow,
+  recorded in the parameters. The review draws the raw flow in grey behind
+  the filtered one, and the desktop setup has a field for it.
+- Show the whole block of the selected channels when no cycle is selected,
+  for blocks without breaths such as MIP or stimulations.
+- Read a channel's unit from the `Range` header line when `UnitName` is empty
+  or `*` and the range is in a physical unit, for unit checks, the flow unit
+  and the desktop channel menus. Ranges in volts are ignored. The diagnostics
+  record the header line used.
+
+- Install the review extra in the README quick start, explain how to open the
+  example notebook, and explain the demo requirement when `--demo` runs from an
+  installed package without the example recordings.
+
+- Accept any number of named rating channels, such as visual analogue scales,
+  with `rating_cols={name: channel}` in the API and batch JSON and
+  `--rating NAME=CHANNEL` in the review CLI. Each name becomes an output column
+  summarised with count, mean and median, and described in `columns.csv`.
+  `summarize_cycles` takes the names with `ratings=`. `vas_s_col` and
+  `vas_a_col` are deprecated in favour of `rating_cols`.
+- Explain how rating channels are recorded, sampled and calibrated.
+
+- Name default review files after the recording stem, the source hash and the
+  analysis fingerprint so that different recordings or settings no longer
+  share a file. Reviews saved under the earlier name are reported at launch.
+
+- Accept the batch JSON configuration in the review CLI with a repeatable
+  `--config`. Files apply in order and command-line options take precedence.
+  Unknown option keys are rejected in both commands with the accepted list.
+
+- Stop the review CLI with the marker counts and rejection reasons when no
+  complete cycle is found, instead of opening an empty review.
+
+- Align pre-commit hooks with the Black, isort and Ruff checks run in CI, check
+  the command-line entry points in the CI build job, and ask for the command,
+  configuration and channel units in bug reports.
+- Document condition windows and average cycles in `docs/conditions.md`, link
+  the numerical references and split the migration guide by version.
+
+- Check declared channel units and the inspiratory flow sign in every analysis.
+  Units the package does not convert raise an error, unknown units and an
+  inverted flow convention raise a warning, and all results are stored in the
+  manifest. The batch log gains a `warnings` column and the review CLI prints
+  the effective settings at launch.
+
+- Accept custom inspiration and expiration comment labels in the review CLI with
+  `--insp-label` and `--expi-label`.
+
+- Mark batch records without any complete cycle as `empty` rather than
+  `success`, log marker counts and rejection reasons for every record, and exit
+  with status 1 when a record is empty.
+
+- Link the runnable CLI example and show how to configure optional gas exchange
+  and VAS channels for batch analysis.
+
+- Accept decimal points and commas in tab-delimited LabChart text exports.
+
+- Show `VT_Ti` in Dash cycle review and its mean in block summaries.
+
+- Allow the recorded inspiratory flow sign to be set independently of mechanical
+  ventilation in the analysis API and review CLI.
+- Reserve `dP` for `Pplat − PEEP`, export `Ppeak_minus_PEEP` separately, and
+  replace `dP_fallback` with `plateau_missing`.
+
+- Document terminal-only quality checks, Dash review modes, and batch CSV export
+  in the README.
+
+- Streamline the example notebook around one recording, from breath-by-breath
+  analysis and a flow-based block summary to Dash review and CSV export.
+
+- Default pressure references to the sample nearest INSPI (zero baseline window)
+  for effort, airway PTP and ventilator PEEP.
+- Organize Dash into synchronized cycle review and block summary panels. Show
+  cycle boundaries and quality flags in the overview, with flag explanations
+  and metric definitions.
+- Report flagged cycle counts in the terminal and offer terminal-only,
+  flagged-only and full review modes. Support keyboard navigation and decisions,
+  automatic advancement through flagged cycles and bulk acceptance of pending
+  cycles in the current block.
+- Show both inspiratory Pga references and label average PTP per breath
+  `_perbreath` alongside the rate per minute, using the same valid cycles.
+  Allow measured Pdi and Pga maxima for tension–time indices.
+- Include the source filename in review JSON and place the retained
+  breath-by-breath CSV export with cycle review.
+- Document the study folder workflow and generate example CSVs from the notebook.
+
+### Removed
+
+- Remove the unused `labchart_file_negTime.txt` example recording.
+
+### Fixed
+
+- The review Autoscale button resets X zoom as well as channel amplitudes,
+  for both single-cycle and mean-cycle views.
+
+### Added
+
+- `series_per_cycle(cycles, times, values, name=...)` summarises an external
+  time series sampled independently of LabChart (for example elastography maps
+  placed on block time) over each respiratory cycle: sample count, maximum and
+  mean over the cycle, minimum over expiration, swing (maximum minus
+  expiratory minimum) and the sample nearest to inspiration onset.
+- Warn when a pressure channel's 1st–99th percentile spread is below 0.05,
+  implausible in cmH₂O, which usually means an uncalibrated channel in volts.
+
+- Add a setup screen to the desktop app. It lists the channels stored in the
+  recording with their units, preselects likely channels, shows the most
+  frequent comments for the marker labels, accepts ratings, breathing mode and
+  maximum pressures, loads and saves batch JSON configurations, and lists unit
+  and flow sign warnings before the review opens.
+- Read native recording metadata without exporting samples, and convert only
+  the selected channels of a native recording.
+- Reuse the parsed LabChart file when a review reads the same file twice.
+
+- Add a prototype macOS desktop app. `resp-metrics-desktop` and the bundled
+  `resp_metrics.app` open a recording and an optional batch JSON configuration
+  from file dialogs and show the cycle review in a native window. The `desktop`
+  extra installs pywebview and adichtion, and `packaging/macos/build_app.sh`
+  builds the app with PyInstaller and the bundled converter. The converter
+  comes from the Neures-1158 fork of adichtion, which reads LabChart records
+  with disabled channel slots.
+- Find adichtion in `~/.local/bin` and Homebrew folders when it is not on
+  `PATH`, or run it as a Python module when it is installed in the same
+  environment.
+
+- Write `columns.csv` with the unit, definition, window and aggregation of every
+  exported column next to each analysis and batch output, and document the
+  columns in `docs/columns.md`, generated from `resp_metrics.columns`.
+
+- Add optional VAS S and VAS A measurements at INSPI to cycle metrics and summaries.
+
+- Support recorded PetCO2 and SpO2 channels in cycle metrics, CSV exports,
+  batch summaries and Dash review.
+
+- Show how to launch Dash and replay saved review decisions in the example notebook.
+
+- Add a reproducible screenshot of the Dash demo to the README.
+
+- Open native LabChart `.adicht` recordings in Dash via an optional local
+  `adichtion` executable, with channel unit checks and source provenance.
+- Expired minute ventilation and inspired/expired volume comparison per cycle.
+- Per-condition effort summaries with metric-specific counts and covered durations.
+- Explicit protocol windows and phase-normalized waveforms with mean, SD and counts.
+- Batch CLI for participant/session tables, per-record settings, replayed reviews,
+  isolated exports, optional templates and failure logs.
+- Mean-cycle and expanded physiological summary views in the Dash interface.
+- Optional local Dash + Plotly review proof of concept (`resp_metrics[review]`).
+  Inspect synchronized full-resolution cycle traces, browse quality flags,
+  record acceptance or motivated exclusions, compare duration-weighted summaries,
+  and export retained cycles. Saved reviews verify source and analysis fingerprints
+  and detect conflicting saves from other browser tabs.
+- Optional `details` output dictionary on `effort_from_cycles()` exposes the
+  exact sample indices and pressure references used by the computation.
+
+
+
+## [0.2.0] - 2026-12-05
 
 ### Added
 
@@ -108,7 +286,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cycle, and the common pitfalls (time offset, BF/VE averaging,
   `pes_artifact`, malformed comments, `dP_fallback`).
 
-## [0.1.0] - 2025-01-XX
+## [0.1.0] - 2025-08-25
 
 ### Added
 

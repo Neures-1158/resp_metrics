@@ -1,5 +1,11 @@
 # Metric definitions
 
+Period summaries by experimental condition and phase-averaged waveforms are
+described in [Conditions, effort summaries and average cycles](conditions.md).
+The [public numerical references](references.md) give independently computed
+values for the example recordings. Every exported column is listed with its
+unit, window and aggregation in [Export columns](columns.md).
+
 [Project overview](../README.md) · [Worked examples](../examples/example_notebook.ipynb)
 
 ## From markers to analysis windows
@@ -13,6 +19,50 @@ The `cycles` table contains the original marker times (`t_inspi`, `t_expi`,
 `t_next_inspi`) in seconds from the first sample of the block. The metric
 calculations use the nearest signal samples. Flow is converted to L/s.
 Channel names are case-sensitive. Use L for volume and cmH₂O for pressure.
+
+## Automatic cycle markers
+
+By default cycles come from the INSPI and EXPI comments. With
+`cycle_source="flow"` they are placed at flow zero crossings, short or
+small phases being merged with their neighbours. With `cycle_source="pes"`
+INSPI marks the start of the fall of Pes (the start of the inspiratory
+effort) and EXPI the start of its rise: Pes low-passed at 5 Hz, onset where
+the slope first exceeds 20 % of its steepest value, breaths found by
+hysteresis between running percentiles over 15 s.
+
+Agreement with manual markers, within 250 ms, in one set of 30 files with
+and without respiratory loading. It describes these files only; check yours.
+
+| Blocks | Source | Marker | Manual markers | Found | Detections that match |
+| --- | --- | --- | --- | --- | --- |
+| Unloaded | flow | INSPI | 747 | 99 % | 99 % |
+| Unloaded | flow | EXPI | 717 | 96 % | 96 % |
+| Loaded | Pes | INSPI | 7758 | 80 % | 83 % |
+| Loaded | Pes | EXPI | 7490 | 73 % | 76 % |
+
+The annotators marked INSPI at the start of the effort on Pes in most loaded
+recordings, but some appear annotated on flow. Under load, flow markers
+matched only 27 % of manual INSPI.
+
+`cycle_source` applies to every selected block. Select with `block` the ones
+that contain breathing, because manoeuvre, stimulation or noise-only blocks
+also receive markers. Check the markers in the review window before export.
+Other comments, such as block names, are kept.
+
+## Flow filtering
+
+Signals are analysed at their recorded rate without filtering. Set
+`flow_lowpass_hz` (for example 20) to low-pass the flow before every
+flow-derived measurement. The filter is zero-phase, with the gain of a
+4th-order Butterworth run forward and backward, so it does not shift breath
+timing. Pressures are never filtered. The cut-off is recorded in the analysis
+parameters. The review shows the filtered flow with the raw flow in grey
+behind it, and labels the axis with the cut-off.
+
+Filtering matters for peak flows during loaded breathing, where valve or
+turbulence vibration adds 20–100 Hz content. Volumes and phase durations
+barely change. A forward-backward filter would spread the stimulation
+artefact before the pulse, which is why twitch pressures stay unfiltered.
 
 ## Ventilatory pattern
 
@@ -42,9 +92,8 @@ For spontaneous recordings, `pressure_col` also provides these measurements.
 | `dPmo` | Baseline pressure minus the inspiratory minimum | cmH₂O |
 | `Pmo_mean` | Arithmetic mean of the recorded inspiratory pressure | cmH₂O |
 
-The default baseline for `PTP` and `dPmo` is the median pressure in the
-0.2 s preceding inspiration. The pressure at onset is used if the window
-contains no samples. `Pmo_mean` retains any zero offset. During inspiratory
+The default baseline for `PTP` and `dPmo` is the pressure sample nearest
+`INSPI` (zero baseline window). `Pmo_mean` retains any zero offset. During inspiratory
 threshold loading, mouth pressure describes the applied load.
 [Bird et al., *Chest*, 2024](https://pubmed.ncbi.nlm.nih.gov/38821183/)
 
@@ -67,6 +116,76 @@ These formulas require at least one valid breath for the corresponding
 summary. An arithmetic average of per-breath `BF` overweights shorter breaths.
 For `VE` the difference also depends on how volume varies with duration.
 
+`VT_Ti_mean` in the summary is the arithmetic mean of valid per-cycle
+`VT_Ti` values (L/s).
+
+## Gas exchange
+
+Select optional calibrated channels by name with `petco2_col` (mmHg) and
+`spo2_col` (%). Both metrics appear in the breath-by-breath table and CSV.
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `PetCO2` | Maximum finite nonnegative sample from `EXPI` up to the next `INSPI` | mmHg |
+| `SpO2` | Median of finite samples greater than 0 and at most 100, from `INSPI` up to the next `INSPI` | % |
+
+Both windows include their starting marker and exclude the next `INSPI`.
+A window without valid samples returns `NaN`. The PetCO2 rule is a peak
+reduction of the supplied channel. It makes no plateau or signal delay
+correction. Check that the selected channel and its timing are appropriate
+for the recorded device and protocol.
+
+`summarize_cycles` reports mean, median and valid cycle counts for both metrics.
+Dash block review shows the mean of per-cycle PetCO2 and the median of
+per-cycle SpO2 medians. Each valid retained cycle contributes one value.
+
+## Visual analogue scales and other ratings
+
+A continuous rating can be recorded alongside the respiratory signals. For
+example, the participant moves a slider or potentiometer connected to an
+analogue input of the acquisition system (such as a PowerLab) to rate
+breathlessness on a visual analogue scale. The rating then appears in the
+LabChart file as an ordinary channel, usually in volts or in the units set by
+its LabChart calibration.
+
+Name each rating and give its channel with `rating_cols`. Each name becomes
+an output column, so the tables say what was rated. There is no limit on the
+number of ratings.
+
+```python
+result = compute_from_labchart(
+    "session01.txt",
+    flow_col="Flow",
+    rating_cols={"dyspnea_intensity": "VAS S", "dyspnea_unpleasantness": "VAS A"},
+)
+```
+
+| Output | Definition | Unit |
+| --- | --- | --- |
+| `<rating name>` | Value of the rating channel at the sample nearest `INSPI` | Recorded channel unit |
+
+Names must start with a letter, contain only letters, digits and underscores,
+and differ from the other output columns such as `VT` or `dPes`. The batch
+JSON accepts the same `"rating_cols"` object, and the review command takes
+`--rating dyspnea_intensity="VAS S"`, repeated for each rating.
+
+- The value is read once per cycle, at inspiration onset. It reflects the
+  slider position at that moment, not an average over the breath. A rating
+  updated between two breaths appears from the next cycle on.
+- The package keeps the recorded scale and sign. It does not convert volts to
+  millimetres or to a 0–100 score. Calibrate the channel in LabChart before
+  export, for example 0 to 100 mm across the slider travel, or convert the
+  output afterwards using the recording calibration.
+- Missing or nonfinite samples produce `NaN`. Block summaries report
+  `<name>_n`, `<name>_mean` and `<name>_median` over the valid cycles. When
+  calling `summarize_cycles` directly, pass the names with
+  `ratings=list(rating_cols)`.
+- Any slowly varying channel read at inspiration onset, such as a Borg rating
+  entered on the same device, can be declared the same way.
+
+`vas_s_col` and `vas_a_col` remain accepted for existing configurations. They
+are deprecated and equivalent to `rating_cols={"VAS_S": ..., "VAS_A": ...}`.
+
 ## Respiratory effort
 
 Supply `pes_col` to `compute_from_labchart()` to enable effort measurements.
@@ -74,10 +193,9 @@ Supply `pga_col` for gastric metrics. The package uses the recorded Pdi
 channel if available, or derives it as `Pga − Pes` when both signals are
 available. Effort metrics appear in both `ventilatory` and `effort`.
 
-**Baseline reference.** Most inspiratory effort metrics use the median
-pressure in the 0.2 s preceding inspiration, with a fallback to the
-pressure at onset when the window contains no samples. `Pes_ee` reports
-this reference level for Pes, including any channel offset.
+**Baseline reference.** Baseline-referenced inspiratory effort metrics use
+the pressure sample nearest `INSPI` by default (zero baseline window).
+`Pes_ee` reports this reference level for Pes, including any channel offset.
 
 **Gastric nadir reference.** Abdominal activity may leave Pga elevated at
 inspiration onset. The `_corr` metrics use the Pga nadir in the first
@@ -87,7 +205,7 @@ expiration and measure from there to the next `INSPI`.
 
 | Output | Definition | Unit |
 | --- | --- | --- |
-| `Pes_ee` | Pre-inspiratory Pes baseline | cmH₂O |
+| `Pes_ee` | Pes at INSPI by default | cmH₂O |
 | `dPes` | Baseline Pes minus minimum inspiratory Pes | cmH₂O |
 | `dPga`, `dPdi` | Maximum inspiratory Pga or Pdi minus its baseline | cmH₂O |
 | `dPga_corr`, `dPga_exp` | Maximum Pga minus the nadir over the corresponding inspiratory or expiratory window | cmH₂O |
@@ -98,7 +216,7 @@ expiration and measure from there to the next `INSPI`.
 | `PTPdi_PTPes` | `PTPdi / PTPes`, when `PTPes > 0` | — |
 | `TTIdi` | `PTPdi / (Pdi_max × Ttot)` | — |
 | `TTIabd` | `PTPga_exp / (Pga_max × Ttot)` | — |
-| `pes_artifact` | Pre-inspiratory Pdi baseline below the configured threshold (−5 cmH₂O by default) | boolean |
+| `pes_artifact` | Pdi reference (at INSPI by default) below the configured threshold (−5 cmH₂O by default) | boolean |
 
 - `TTIdi` and `TTIabd` require the corresponding measured maximum from an
   inspiratory or expiratory manoeuvre. Otherwise they are `NaN`.
@@ -115,15 +233,70 @@ Use `effort_from_cycles()` directly to set `baseline_window`,
 
 ## Ventilator mechanics (experimental)
 
-Set `mechanically_ventilated=True` and supply `pressure_col` for recordings with
-positive inspiratory flow. The package estimates PEEP from median airway
-pressure in the 0.2 s before inspiration and `Ppeak` from the inspiratory
+Set `mechanically_ventilated=True` and supply `pressure_col` to calculate mechanics.
+The default is positive inspiratory flow in mechanical mode and negative flow in
+spontaneous mode. Override the acquisition convention with
+`inspiratory_flow_positive=True` or `False`. By default, the package estimates PEEP from the airway
+pressure sample nearest `INSPI` and `Ppeak` from the inspiratory
 maximum. `MAP` is mean airway pressure over the complete cycle.
 
 - `Pplat` requires a low-flow plateau near the end of inspiration. By default
   it must last at least 0.10 s with absolute flow at or below 0.05 L/s.
 - `Cstat` (`VT / (Pplat − PEEP)`, L/cmH₂O) and `R` (`(Ppeak − Pplat) / PIF`,
   cmH₂O·s/L) require a plateau and valid inputs. They are `NaN` without it.
-- `dP` uses `Pplat − PEEP` when available. If plateau pressure is unavailable,
-  it falls back to `Ppeak − PEEP`, which includes resistive pressure. Check
-  `dP_fallback` in the `ventilatory` table before using `dP` in an analysis.
+- `dP` is `Pplat − PEEP` (cmH₂O). It is `NaN` when either input is unavailable.
+- `Ppeak_minus_PEEP` (cmH₂O) includes resistive pressure and is reported separately.
+  `plateau_missing` flags cycles with valid peak pressure and PEEP but no plateau.
+
+## MIP and twitch pressures
+
+Blocks without breathing cycles can hold maximal inspiratory manoeuvres and
+phrenic stimulations. `compute_maneuvers` measures them from a `.txt` or
+`.adicht` recording:
+
+```python
+from resp_metrics import compute_maneuvers
+
+out = compute_maneuvers(
+    "recording.adicht",
+    pressure_col="Pmo", pes_col="Pes", pga_col="Pga", stim_col="Stim",
+)
+out["mip"], out["twitch"]
+```
+
+- **Block selection.** A block whose comment contains `mip` (`mip_label`) is a
+  MIP block. Every rising edge of the stimulation channel above 1 V
+  (`stim_threshold`) is a twitch. Edges less than 100 ms apart count once.
+  Blocks with a `suppr` or `supp` comment (`exclude_labels`) are skipped.
+- **Direction.** An inspiratory effort lowers Pmo and Pes and raises Pga and
+  Pdi. Each extreme is taken in that direction. Pdi is Pga − Pes unless
+  `pdi_col` is given.
+- **MIP.** `<P>_peak` is the extreme sample. `<P>_1s` is the best mean over
+  1 s (`mip_window_s`), with `<P>_1s_start` its start in the block, in s.
+- **Twitch.** `<P>_base` is the mean over the 50 ms ending 1 ms before the
+  pulse (`twitch_gap_s`), for
+  example `Pes_base`, the oesophageal pressure just before the stimulation.
+  `d<P>_tw` is the swing from that baseline to the extreme between 5 and
+  300 ms after the pulse (`twitch_delay_s`, `twitch_window_s`). The
+  stimulation artefact on a pressure channel can be as large as the twitch
+  but lasts well under 1 ms, so both windows exclude it, positive for an inspiratory swing. `t_stim` is the
+  pulse time in the block.
+
+Pressures must be in cmH₂O.
+
+## External measurements per cycle
+
+Measurements recorded outside LabChart, such as shear wave elastography maps,
+can be summarised over the same cycles once their times are on block time:
+
+```python
+from resp_metrics import series_per_cycle
+
+per_cycle = series_per_cycle(result["cycles"], times_s, values, name="mu")
+```
+
+Each row gives `<name>_n`, `<name>_max` and `<name>_mean` over the cycle,
+`<name>_min_exp` over expiration, `<name>_swing` (maximum minus expiratory
+minimum) and `<name>_at_inspi`. With sparse samples (about 2 per second for
+elastography), the maximum and minimum are taken on the samples and
+underestimate the true swing of short cycles.

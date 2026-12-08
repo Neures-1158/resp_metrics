@@ -13,6 +13,12 @@ import pytest
 
 from resp_metrics.api import compute_from_labchart
 
+# The mock flow follows the spontaneous convention (inspiration negative), so
+# mechanical-mode tests on it expect the flow sign diagnostic.
+mock_flow_sign = pytest.mark.filterwarnings(
+    r"ignore:Block \d+. mean flow has the opposite sign:RuntimeWarning"
+)
+
 
 class MockLabChartFile:
     """Mock LabChartFile for testing without file dependency."""
@@ -169,6 +175,7 @@ class TestComputeFromLabchartSpontaneous:
 class TestComputeFromLabchartMechanical:
     """Tests for mechanical ventilation mode."""
 
+    @mock_flow_sign
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_mechanical_mode_with_pressure(self):
         """In mechanical mode with pressure, ventilator should not be None."""
@@ -183,6 +190,7 @@ class TestComputeFromLabchartMechanical:
         assert result["ventilator"] is not None
         assert isinstance(result["ventilator"], pd.DataFrame)
 
+    @mock_flow_sign
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_mechanical_ventilator_columns(self):
         """Ventilator DataFrame should have mechanical columns."""
@@ -210,6 +218,7 @@ class TestComputeFromLabchartMechanical:
             for col in expected_cols:
                 assert col in result["ventilator"].columns
 
+    @mock_flow_sign
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_block_column_first_mechanical(self):
         """Block should be the first column in output DataFrames."""
@@ -229,6 +238,7 @@ class TestComputeFromLabchartMechanical:
 class TestComputeFromLabchartSaving:
     """Tests for CSV output saving."""
 
+    @mock_flow_sign
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_saves_outputs_with_default_prefix(self, tmp_path):
         """Should save CSV files using the input file stem as prefix."""
@@ -248,6 +258,7 @@ class TestComputeFromLabchartSaving:
         assert (run_dir / "test_metrics_block1.csv").exists()
         assert (run_dir / "test_ventilator_block1.csv").exists()
 
+    @mock_flow_sign
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_mechanical_without_pressure_no_ventilator(self):
         """Mechanical mode without pressure_col should not compute ventilator."""
@@ -263,6 +274,7 @@ class TestComputeFromLabchartSaving:
         # Should fall back to spontaneous since no pressure
         assert result["ventilator"] is None
 
+    @mock_flow_sign
     @patch("resp_metrics.api.LabChartFile", MockLabChartFile)
     def test_mechanical_unavailable_warns(self, monkeypatch):
         """Mechanical mode should warn if mechanical metrics are unavailable."""
@@ -518,6 +530,7 @@ class TestComputeFromLabchartMultiBlock:
         assert 2 in result["ventilator"]
         assert 3 in result["ventilator"]
 
+    @mock_flow_sign
     @patch("resp_metrics.api.LabChartFile", MockLabChartFileMultiBlock)
     def test_multiple_blocks_mechanical(self):
         """Test multi-block with mechanical ventilation mode."""

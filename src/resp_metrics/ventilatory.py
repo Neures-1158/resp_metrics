@@ -41,14 +41,14 @@ Notes:
   - Work of breathing and the Pes/Pga/Pdi effort indices live in
     resp_metrics.effort (see effort_from_cycles).
   - PTP = ∫ (P_baseline − P) dt during inspiration, where P_baseline is the
-    median pressure in a window before inspiration onset. PTP is positive when
+    pressure sample nearest INSPI by default. PTP is positive when
     airway pressure falls below baseline (spontaneous inspiratory effort).
     If no samples are available in the baseline window, pressure at inspiration
     onset is used.
   - dPmo and Pmo_mean come from the same `pressure_col`. Under inspiratory
     threshold loading this channel carries the applied load, which is why they
     sit with the ventilatory pattern rather than with the effort indices.
-    dPmo is referenced to the pre-inspiratory baseline like PTP, so it is
+    dPmo is referenced to the same reference as PTP, so it is
     immune to a DC offset on the channel. Pmo_mean is the raw signal average
     over inspiration, matching the "average inspiratory mouth pressure" (PM)
     reported by Bird et al. (Chest 2024;166:821-834); being absolute, it does
@@ -74,7 +74,7 @@ def ventilatory_from_cycles(
     volume_col: str | None = "VolumeResp",
     pressure_col: str | None = "Paw",
     flow_unit: str = "L/min",
-    ptp_window: float = 0.20,
+    ptp_window: float = 0.0,
     block: int | str | None = None,
     block_name: str | None = None,
     *,
@@ -107,7 +107,7 @@ def ventilatory_from_cycles(
         Unit of the flow signal. Accepted values include 'L/min', 'L/s',
         'mL/min', 'mL/s', and supported spelling/case variants handled by
         ``convert_flow_unit``.
-    ptp_window : float, default 0.20
+    ptp_window : float, default 0.0
         Window (seconds) before inspiration onset to compute baseline pressure
         for PTP calculation. If the window has no samples, the pressure at
         inspiration onset is used.
@@ -147,6 +147,9 @@ def ventilatory_from_cycles(
         "BF",
         "VT",
         "VTe",
+        "VE_exp",
+        "VT_minus_VTe",
+        "VTe_VT",
         "VT_Ti",
         "VE",
         "PIF",
@@ -350,6 +353,9 @@ def ventilatory_from_cycles(
                 "BF": bf,
                 "VT": vt,
                 "VTe": vte,
+                "VE_exp": bf * vte,
+                "VT_minus_VTe": vt - vte,
+                "VTe_VT": vte / vt if np.isfinite(vt) and vt > 0 else float("nan"),
                 "VT_Ti": vt_ti,
                 "VE": ve,
                 "PIF": pif,

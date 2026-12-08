@@ -9,6 +9,8 @@ from importlib.metadata import version
 from pathlib import Path
 from uuid import uuid4
 
+from .columns import column_dictionary, rating_channels
+
 
 def save_run(source, output_dir, prefix, results, analysis):
     """Write all tables and a provenance manifest before publishing the folder."""
@@ -25,7 +27,7 @@ def save_run(source, output_dir, prefix, results, analysis):
             digest.update(chunk)
     with tempfile.TemporaryDirectory(prefix=".resp_metrics-", dir=root) as temporary:
         staging = Path(temporary)
-        files = []
+        files, exported = [], {}
         for number, tables in results.items():
             for kind, table in tables.items():
                 if table is not None:
@@ -33,6 +35,12 @@ def save_run(source, output_dir, prefix, results, analysis):
                     filename = f"{prefix}_{label}_block{number}.csv"
                     table.to_csv(staging / filename, index=False)
                     files.append(filename)
+                    exported.setdefault(label, {}).update(dict.fromkeys(table.columns))
+        ratings = rating_channels(analysis.get("parameters", {}))
+        column_dictionary(exported, ratings).to_csv(
+            staging / "columns.csv", index=False
+        )
+        files.append("columns.csv")
         manifest = dict(
             schema_version=1,
             created_utc=created.isoformat(),

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "resp_metrics"
-version = "0.2.0"
-description = "Cycle-by-cycle ventilatory metrics (BF, VT, VE, Ti, Te, Ttot, ...)"
+version = "0.3.0"
+description = "Auditable breath-by-breath ventilatory, respiratory effort and ventilator metrics from annotated LabChart recordings"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Damien Bachasson", email = "damien.bachasson@gmail.com" }]
@@ -23,7 +23,7 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent"
 ]
-keywords = ["respiration", "ventilation", "physiology", "metrics"]
+keywords = ["respiration", "ventilation", "physiology", "metrics", "oesophageal pressure", "LabChart"]
 
 [project.urls]
 Homepage = "https://github.com/Neures-1158/resp_metrics"
@@ -31,8 +31,20 @@ Repository = "https://github.com/Neures-1158/resp_metrics"
 Changelog = "https://github.com/Neures-1158/resp_metrics/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Neures-1158/resp_metrics/issues"
 
+[project.scripts]
+resp-metrics-batch = "resp_metrics.batch:main"
+resp-metrics-review = "resp_metrics.review:main"
+resp-metrics-desktop = "resp_metrics.desktop:main"
+
 [project.optional-dependencies]
 plot = ["matplotlib>=3.5"]
+review = ["dash>=3.0,<5", "plotly>=6,<7"]
+desktop = [
+  "dash>=3.0,<5",
+  "plotly>=6,<7",
+  "pywebview>=5,<7",
+  "adichtion @ git+https://github.com/Neures-1158/adichtion.git@42d4d342dfdacde24e8898887aca2fbe591cd3bf ; python_version >= '3.11'",
+]
 dev = [
   "pytest>=7",
   "pytest-cov>=4.0",
@@ -43,6 +55,9 @@ dev = [
   "twine>=5.0",
   "build>=1.0",
 ]
+
+[tool.setuptools.package-data]
+resp_metrics = ["review_assets/*.css", "review_assets/*.js", "desktop_assets/*.html"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -5,7 +5,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -34,8 +34,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-          pip install pytest pytest-cov
+          pip install -e ".[dev,review]"
 
       - name: Run tests with coverage
         run: |
@@ -107,6 +106,13 @@ jobs:
           python -m venv /tmp/resp-metrics-wheel
           /tmp/resp-metrics-wheel/bin/pip install dist/*.whl
           /tmp/resp-metrics-wheel/bin/python -c "from resp_metrics import compute_from_labchart; r = compute_from_labchart('examples/data/labchart_file_vs.example.txt', flow_col='Flow'); assert abs(r['ventilatory'].iloc[0]['VT'] - 0.3248327093055) < 1e-10"
+
+      - name: Run the command-line entry points on public examples
+        run: |
+          /tmp/resp-metrics-wheel/bin/pip install "$(ls dist/*.whl)[review]"
+          cd examples/batch
+          /tmp/resp-metrics-wheel/bin/resp-metrics-batch recordings.csv --config analysis.json --output /tmp/resp-metrics-batch
+          /tmp/resp-metrics-wheel/bin/resp-metrics-review ../data/labchart_file_vs.example.txt --review none
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

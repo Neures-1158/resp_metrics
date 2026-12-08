@@ -50,9 +50,9 @@ Assumptions:
   - cycles_df contains 't_inspi', 't_expi' and 't_next_inspi'
 
 Notes:
-  - Each channel gets its own baseline: the median value over
-    [t_inspi - baseline_window, t_inspi), i.e. the resting end-expiratory
-    level. When that window holds no sample, the value at onset is used.
+  - Each pressure channel uses its sample nearest INSPI by default. A positive
+    baseline_window uses the median over [t_inspi - baseline_window, t_inspi),
+    with the onset sample as fallback for an empty window.
   - Swings are reported as positive magnitudes for a normal inspiratory
     effort: dPes = Pes_baseline - min(Pes) (Pes falls), while dPga and dPdi
     are max(P) - P_baseline (Pga and Pdi rise). dPga may come out negative
@@ -78,7 +78,7 @@ Notes:
     swings are an order of magnitude larger, so the same offset is
     negligible, and Pdi equals Pga - Pes, whether recorded or derived, so it
     cannot take an independent reference.
-  - Pes_ee is the pre-inspiratory Pes baseline, reported as an absolute value.
+  - Pes_ee is the Pes reference (at INSPI by default), reported as an absolute value.
     It is an indirect marker of operating lung volume: ERS 2019 uses it to
     reveal intrinsic PEEP when hyperinflation is suspected ("What is
     end-expiratory oesophageal pressure? (may reveal intrinsic PEEP)"). It is
@@ -104,14 +104,10 @@ Notes:
   - TTIabd = PTPga_exp / (Pga_max x Ttot), i.e. (mean Pga above its nadir over
     Te / Pga_max) x (Te / Ttot), the interval before the nadir counting as
     zero. Like Pdi_max, Pga_max comes from a maximal manoeuvre and must be supplied via `pga_max`, otherwise TTIabd is NaN.
-  - pes_artifact marks cycles whose end-expiratory Pdi falls below
-    `pdi_ee_min`. A relaxed subject cannot have a negative Pdi at rest, since
-    Pga exceeds Pes, so such a value means the Pes trace is corrupted at that
-    instant; oesophageal peristalsis during a swallow is the usual cause. On
-    a flagged cycle every Pes- and Pdi-derived column is unreliable, while
-    the gastric columns stay valid. The flag is missing, not False, when Pdi
-    is unavailable and the check cannot run. Nothing is masked or dropped:
-    the values are reported as computed and the flag is advisory.
+  - pes_artifact is a review flag when the Pdi reference (at INSPI by default)
+    falls below pdi_ee_min. Inspect the Pes and Pdi traces before interpreting
+    the derived values. The flag is missing when Pdi is unavailable. Metrics
+    are reported as computed and no cycle is automatically excluded.
   - PTPes is NOT corrected for chest wall elastic recoil, which would require
     chest wall elastance. It is a practical within-subject index of global
     inspiratory effort, not an absolute measure.
@@ -145,11 +141,12 @@ def effort_from_cycles(
     *,
     flow_unit: str = "L/min",
     mechanically_ventilated: bool = False,
-    baseline_window: float = 0.20,
+    baseline_window: float = 0.0,
     pga_nadir_frac: float = 1.0 / 3.0,
     pdi_max: float | None = None,
     pga_max: float | None = None,
     pdi_ee_min: float = -5.0,
+    details: dict | None = None,
     block: int | str | None = None,
     block_name: str | None = None,
 ) -> pd.DataFrame:
@@ -182,9 +179,9 @@ def effort_from_cycles(
         is NaN.
     flow_unit : str, default 'L/min'
         Unit of the flow signal, handled by ``convert_flow_unit``.
-    baseline_window : float, default 0.20
-        Window (seconds) before inspiration onset used to compute the resting
-        end-expiratory baseline of each pressure channel.
+    baseline_window : float, default 0.0
+        Window (seconds) for the median before INSPI. Zero uses the sample
+        nearest INSPI.
     pga_nadir_frac : float, default 1/3
         Fraction of the phase searched for the Pga nadir: of inspiration for
         ``dPga_corr`` and ``PTPga_corr``, of expiration for ``dPga_exp`` and
@@ -196,8 +193,12 @@ def effort_from_cycles(
         Maximal gastric pressure (cmH2O) from a maximal expiratory manoeuvre,
         used to normalise TTIabd. If None or non-positive, TTIabd is NaN.
     pdi_ee_min : float, default -5.0
-        Lowest plausible end-expiratory Pdi (cmH2O). Below it, ``pes_artifact``
+        Pdi reference threshold (cmH2O). Below it, ``pes_artifact``
         is set. Pdi unavailable leaves the flag missing rather than False.
+    details : dict or None, default None
+        Optional output dictionary populated with sample indices and reference
+        pressures used in each cycle. Existing entries are cleared. Keys are
+        cycle numbers. This supports plotting the exact computation windows.
     block : int or str or None, default None
         Optional block identifier to prepend as a ``block`` column.
     block_name : str or None, default None
@@ -217,6 +218,8 @@ def effort_from_cycles(
         ``cycles_df`` is missing ``t_inspi``, ``t_expi``, or
         ``t_next_inspi``.
     """
+    if details is not None:
+        details.clear()
     all_columns = [
         "n_cycle",
         "t_inspi",
@@ -359,6 +362,9 @@ def effort_from_cycles(
             ptp_pes = float("nan")
             wob = float("nan")
 
+        i_nadir = None
+        i_rel = None
+
         # --- Gastric pressure: rises during inspiratory effort ---
         if has_pga:
             pga_base = _baseline_before(t, pga, ti, baseline_window, i_insp)
@@ -465,6 +471,20 @@ def effort_from_cycles(
             pes_artifact = bool(pdi_base < pdi_ee_min)
         else:
             pes_artifact = pd.NA
+
+        if details is not None:
+            details[int(row["n_cycle"])] = {
+                "inspi_index": i_insp,
+                "expi_index": i_expi,
+                "next_inspi_index": i_next,
+                "baseline_start": max(float(t[0]), ti - baseline_window),
+                "baseline_end": ti,
+                "Pes_baseline": pes_ee,
+                "Pga_baseline": pga_base if has_pga else float("nan"),
+                "Pdi_baseline": pdi_base,
+                "pga_nadir_index": i_nadir,
+                "pga_exp_nadir_index": i_rel,
+            }
 
         rows.append(
             {

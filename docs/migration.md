@@ -1,4 +1,65 @@
-# Using version 0.2.0
+# Migration guide
+
+Each section lists the changes that can alter results or break existing code
+when upgrading. See the [changelog](../CHANGELOG.md) for the full list.
+
+## From 0.2.0 to 0.3.0
+
+### Block names
+
+Without `block_names`, `block_name` is now the first comment of the block that
+is not a cycle marker, such as `vs` or `e_40_1`, instead of `Block <n>`. Code
+that selects rows by `Block <n>` should use the `block` column.
+
+### Pressure references at INSPI
+
+The default baseline window is zero. Pressure-based effort metrics, airway
+PTP and ventilator PEEP use the sample nearest INSPI. This can change numerical
+results and which breaths trigger the Pdi quality flag. Existing review JSON
+files fingerprint the original analysis settings. Use a new review file with
+the new defaults and keep the original file as a record of the previous review.
+
+### Ventilator pressure differences
+
+`dP` contains only `Pplat − PEEP` and is missing when the plateau is
+unavailable. Use `Ppeak_minus_PEEP` for the peak pressure difference.
+Replace references to `dP_fallback` with `plateau_missing` when checking which
+cycles have a valid peak and PEEP but no plateau.
+
+### Default review file names
+
+Without `--review-file`, the review CLI saves to
+`output/reviews/<source-stem>-<source-hash>-<analysis-hash>.review.json`. A
+review saved under the earlier `<source-stem>.review.json` name is not opened
+automatically. The command reports it, and `--review-file` opens it.
+
+### Rating channels
+
+`vas_s_col` and `vas_a_col` still work but raise a `DeprecationWarning`. Replace
+them with `rating_cols`, for example
+`"rating_cols": {"VAS_S": "VAS S", "VAS_A": "VAS A"}` to keep the existing
+column names, or choose descriptive names. The analysis settings then differ,
+so a review saved with the old options needs a new review file. In the review
+CLI, replace `--vas-s-col` with `--rating VAS_S=CHANNEL`.
+
+### Units from the Range header line
+
+Channels whose `UnitName` is `*` but whose `Range` gives a physical unit now
+have that unit checked. A pressure range in mmHg or kPa therefore stops the
+analysis, and a flow range such as `L/min` sets the flow unit when `flow_unit`
+is omitted. In the second case the recorded analysis settings change, so a
+review saved earlier for that recording needs a new review file.
+
+### Batch status and channel checks
+
+A batch record without any complete cycle is logged as `empty` instead of
+`success`, and the command exits with status 1. Pressure, PetCO₂, SpO₂ and
+volume channels declared in a unit the package does not convert, such as mmHg
+for a pressure, stop the analysis with an error. Convert those channels in
+LabChart before export. See the
+[channel checks](batch.md#channel-unit-and-flow-sign-checks).
+
+## From 0.1.0 to 0.2.0
 
 Flow units are read separately for each block when omitted. If a header has an
 unknown or empty unit, supply `flow_unit="L/min"` or another supported unit.

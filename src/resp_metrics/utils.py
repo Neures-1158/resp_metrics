@@ -14,7 +14,7 @@ if hasattr(np, "trapezoid"):
 else:
     _trapz = np.trapz  # type: ignore[attr-defined]
 
-__all__ = ["nearest_idx", "trapz_safe", "convert_flow_unit"]
+__all__ = ["nearest_idx", "trapz_safe", "convert_flow_unit", "lowpass_zero_phase"]
 
 
 def nearest_idx(vec: np.ndarray, target: float) -> int:
@@ -147,7 +147,8 @@ def _baseline_before(
     t_onset : float
         Inspiration onset time (s).
     window : float
-        Window duration (s) before ``t_onset`` used for the median.
+        Window duration (s) before ``t_onset`` used for the median. Zero uses
+        the nearest onset sample.
     i_onset : int
         Index of ``t_onset`` in ``t``, used as a fallback when the window
         contains no sample.
@@ -166,8 +167,47 @@ def _baseline_before(
     >>> _baseline_before(t, sig, 0.2, 0.2, 2)
     2.0
     """
+    if window == 0:
+        return float(sig[i_onset])
     t0 = max(t[0], t_onset - window)
     mask = (t >= t0) & (t < t_onset)
     if np.any(mask):
         return float(np.nanmedian(sig[mask]))
     return float(sig[i_onset])
+
+
+def lowpass_zero_phase(x, fs, cutoff_hz, order=4):
+    """Zero-phase low-pass with the gain of a forward-backward Butterworth.
+
+    The gain is ``1 / (1 + (f / cutoff_hz) ** (2 * order))``, applied in the
+    frequency domain. The signal is extended by reflection at both ends to
+    limit edge effects, and NaN samples are interpolated before filtering and
+    restored afterwards.
+    """
+    x = np.asarray(x, dtype=float)
+    if not 0 < cutoff_hz < fs / 2:
+        raise ValueError(
+            f"flow_lowpass_hz must be between 0 and half the sampling rate "
+            f"({fs / 2:g} Hz), got {cutoff_hz}"
+        )
+    n = len(x)
+    if n < 3:
+        return x.copy()
+    missing = ~np.isfinite(x)
+    if missing.all():
+        return x.copy()
+    y = x.copy()
+    if missing.any():
+        index = np.arange(n)
+        y[missing] = np.interp(index[missing], index[~missing], y[~missing])
+    pad = min(n - 1, int(round(3 * fs / cutoff_hz)))
+    extended = np.concatenate(
+        [2 * y[0] - y[pad:0:-1], y, 2 * y[-1] - y[-2 : -pad - 2 : -1]]
+    )
+    spectrum = np.fft.rfft(extended)
+    freq = np.fft.rfftfreq(len(extended), 1.0 / fs)
+    filtered = np.fft.irfft(
+        spectrum / (1.0 + (freq / cutoff_hz) ** (2 * order)), len(extended)
+    )[pad : pad + n]
+    filtered[missing] = np.nan
+    return filtered

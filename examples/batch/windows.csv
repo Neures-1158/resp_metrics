@@ -1,0 +1,3 @@
+block,condition,start,end
+1,early,0,20
+1,late,20,44
