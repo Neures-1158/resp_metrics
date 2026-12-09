@@ -94,12 +94,16 @@ def detect_flow_cycles(
     return insp / fs, expi / fs
 
 
-def _running_percentile(x, n, q, step=10):
+def _running_percentile(x, n, q, step=10, points_per_window=50):
     xs = x[::step]
     w = max(1, min(n // step, len(xs)))
     padded = np.pad(xs, (w // 2, w - w // 2 - 1), mode="edge")
-    out = np.percentile(np.lib.stride_tricks.sliding_window_view(padded, w), q, axis=1)
-    return np.interp(np.arange(len(x)), np.arange(len(xs)) * step, out)
+    # Evaluating every window would need len(xs) * w values in memory.
+    hop = max(1, w // points_per_window)
+    centers = np.arange(0, len(xs), hop)
+    windows = np.lib.stride_tricks.sliding_window_view(padded, w)[centers]
+    out = np.percentile(windows, q, axis=1)
+    return np.interp(np.arange(len(x)), centers * step, out)
 
 
 def detect_pes_cycles(

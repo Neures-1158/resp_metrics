@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-09
+
+### Fixed
+
+- Automatic cycle detection from Pes (`cycle_source="pes"`) no longer runs out of memory on long recordings, which closed the macOS app. Its running percentiles are now evaluated on a coarser grid; detected onsets are unchanged on the test signals.
+
 ## [0.3.1] - 2026-12-09
 
 ### Added

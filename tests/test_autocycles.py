@@ -6,7 +6,11 @@ import numpy as np
 import pytest
 
 from resp_metrics import compute_from_labchart
-from resp_metrics.autocycles import detect_flow_cycles, detect_pes_cycles
+from resp_metrics.autocycles import (
+    _running_percentile,
+    detect_flow_cycles,
+    detect_pes_cycles,
+)
 
 DATA = Path(__file__).resolve().parents[1] / "examples/data"
 
@@ -86,3 +90,17 @@ def test_invalid_sources():
         compute_from_labchart(
             DATA / "labchart_file_vs.example.txt", cycle_source="pes", **options
         )
+
+
+def test_running_percentile_on_a_coarse_grid_follows_the_exact_one():
+    x = np.random.default_rng(0).normal(size=20_000).cumsum()
+    n, step = 5_000, 10
+    xs = x[::step]
+    w = n // step
+    padded = np.pad(xs, (w // 2, w - w // 2 - 1), mode="edge")
+    windows = np.lib.stride_tricks.sliding_window_view(padded, w)
+    exact = np.interp(
+        np.arange(len(x)), np.arange(len(xs)) * step, np.percentile(windows, 80, axis=1)
+    )
+    approx = _running_percentile(x, n, 80, step=step)
+    assert np.abs(approx - exact).max() < 0.05 * np.ptp(x)
