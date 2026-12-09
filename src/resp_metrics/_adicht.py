@@ -134,12 +134,18 @@ def in_process(executable=None):
     return True
 
 
-def read_adicht(source, channels=None):
+def read_adicht(source, channels=None, labchart_formulas=None):
     """Read an ``.adicht`` file in memory, as its adichtion text export would read.
 
     Same tables, comments and header metadata as ``export_adicht`` followed by
     ``read_adichtion_export``, without writing and parsing the text. Values
     keep their full precision instead of the export's 7 significant digits.
+
+    ``labchart_formulas`` maps channel titles to the unit LabChart displays
+    them in (or to ``{"unit": ..., "source": "formula"}``), for channels stored in volts and converted, or not stored and
+    derived, by a LabChart channel calculation. Those channels are recomputed
+    (see ``_labchart_formulas.displayed_channels``) and each block header
+    records the source of each value under ``Computed``.
     Returns ``(LabChartFile, adichtion version)``.
     """
     import adichtion
@@ -157,17 +163,56 @@ def read_adicht(source, channels=None):
             else stored
         )
         infos = [f.channel_info(n) for n in wanted]
+        infos_by = {n: i.title for n, i in zip(wanted, infos, strict=True)}
+        computed = dict(labchart_formulas or {})
+        unknown = sorted(set(computed) - {i.title for i in infos})
+        if unknown:
+            raise ValueError(f"labchart_formulas names unread channels {unknown}")
+        if computed:
+            from ._labchart_formulas import (
+                channel_spec,
+                displayed_channels,
+                read_formulas,
+            )
+
+            formulas = read_formulas(source, f.n_channels)
         for record in f.records:
             selection = Selection(record.index, 0, record.ticks)
-            t, cols, rate, row_of_tick = _table(record, selection, wanted, True)
+            # Channels LabChart calculated without storing them come from formulas.
+            read = [n for n in wanted if f.has_data(n) or infos_by[n] not in computed]
+            t, cols, rate, row_of_tick = _table(record, selection, read, True)
+            cols = dict(zip(read, cols, strict=True))
+            cols = [cols.get(n, np.full(len(t), np.nan)) for n in wanted]
             comments = [None] * len(t)
-            for row, texts in _comment_rows(record, selection, row_of_tick).items():
+            rows = {}
+            for row, texts in sorted(
+                _comment_rows(record, selection, row_of_tick).items()
+            ):
                 if 0 <= row < len(t):
-                    comments[row] = " | ".join(texts).strip() or None
+                    rows.setdefault(row, []).extend(texts)
+            # LabChart can place a comment at the end of a block, one tick after
+            # its last sample, outside the exported rows. Keep it on the last row.
+            for comment in record.comments:
+                if comment.tick == record.ticks and len(t):
+                    rows.setdefault(len(t) - 1, []).append(comment.text)
+            for row, texts in rows.items():
+                comments[row] = " | ".join(texts).strip() or None
             frame = pd.DataFrame(
                 {"Time": t, **{i.title: c for i, c in zip(infos, cols, strict=True)}}
             )
             frame["Comment"] = comments
+            sources = {}
+            if computed and len(t):
+                if len(t) != record.ticks:
+                    raise ValueError(
+                        f"Block {record.index + 1}: channel calculations need "
+                        "one row per tick"
+                    )
+                values, sources = displayed_channels(
+                    record, f.channel_titles, list(computed), formulas, computed
+                )
+                for title, value in values.items():
+                    frame[title] = value
             meta = {
                 "Interval": f"{_fmt(1.0 / rate, '.')} s",
                 "ExcelDateTime": f"{_excel_datetime(record.start_utc):.10g}\t"
@@ -179,15 +224,27 @@ def read_adicht(source, channels=None):
                     f"{_fmt(i.range_volts, '.')} V" if i.range_volts else ""
                     for i in infos
                 ],
-                "UnitName": [record.value_label(n) for n in wanted],
+                "UnitName": [
+                    (
+                        channel_spec(i.title, computed[i.title])[0]
+                        if i.title in sources
+                        else record.value_label(n)
+                    )
+                    for i, n in zip(infos, wanted, strict=True)
+                ],
                 "Interval_s": float(_fmt(1.0 / rate, ".")),
             }
+            if sources:
+                meta["Computed"] = sources
             if len(frame):
                 frames.append(frame)
                 metas.append(meta)
     if not frames:
         raise ValueError(f"The recording holds no samples. {TXT_HELP}")
-    return _assemble(frames, metas), f"adichtion {adichtion.__version__}"
+    lc = _assemble(frames, metas)
+    if computed:
+        lc.metadata["labchart_formulas"] = computed
+    return lc, f"adichtion {adichtion.__version__}"
 
 
 def _assemble(frames, metas):

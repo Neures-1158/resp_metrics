@@ -74,7 +74,11 @@ class ReviewData:
         options.setdefault("block", None)
         if native and in_process(adichtion):
             try:
-                self.lc, version = read_adicht(self.source, _selected_channels(options))
+                self.lc, version = read_adicht(
+                    self.source,
+                    _selected_channels(options),
+                    options.get("labchart_formulas"),
+                )
             except Exception as exc:
                 raise ValueError(f"adichtion failed: {exc}. {TXT_HELP}") from exc
             remember_labchart(self.source, self.lc)
@@ -82,6 +86,10 @@ class ReviewData:
             self.result = compute_from_labchart(self.source, **options)
             self.result["analysis"]["source_import"] = dict(
                 format="adicht", converter=version, reader="in-memory"
+            )
+        elif native and options.get("labchart_formulas"):
+            raise ValueError(
+                "labchart_formulas needs the adichtion library in this environment"
             )
         elif native:
             with tempfile.TemporaryDirectory(prefix="resp-metrics-") as directory:

@@ -40,16 +40,21 @@ _EXPECTED = {
 
 
 def check_units(info, options):
-    """Reject an uncalibrated pressure before the slow analysis starts."""
+    """Reject an uncalibrated pressure before the slow analysis starts.
+
+    A channel named in ``labchart_formulas`` takes the unit given there.
+    """
     units = {item["name"]: item["unit"] for item in (info or {}).get("channels", [])}
+    for title, spec in (options.get("labchart_formulas") or {}).items():
+        units[title] = spec if isinstance(spec, str) else spec.get("unit", "")
     for key, expected in _EXPECTED.items():
         channel = options.get(key)
         unit = units.get(channel, "")
         if channel and unit and unit.replace(" ", "").lower() != expected.lower():
             raise ValueError(
                 f"{channel!r} is stored in {unit!r}, expected {expected}. Apply a "
-                "units conversion to this channel in LabChart, or leave it "
-                "unselected."
+                "units conversion to this channel in LabChart, recompute it with "
+                "labchart_formulas in the configuration, or leave it unselected."
             )
 
 

@@ -113,7 +113,8 @@ result = compute_from_labchart(
 breaths = result["ventilatory"]  # one table per block, one row per breath
 ```
 
-The Python API reads LabChart text exports.
+The Python API reads text exports and, with the `desktop` extra, native
+`.adicht` files.
 [Working with the results](#working-with-the-results)
 
 ### Try it on the example recordings
@@ -170,12 +171,15 @@ give the reference pressures, integration windows, and quality flag.
 2. **Name the blocks.** Add a first comment to each block, such as `vs` or
    `e_40_1`. It becomes the `block_name` column of every output.
 3. **Calibrate the channels.** Pressures must be in cmH₂O and volume in litres,
-   through a LabChart units conversion. The analysis warns about a pressure
-   declared in volts, and the desktop app refuses it.
-4. **Open or export the recording.** The desktop app and the review command open
-   native `.adicht` files. For the batch command and the Python API, set the
-   LabChart time display to **Start from Block** and export as text with
-   **Block header** selected. [Export settings](img/lc_signal_export.png)
+   through a LabChart units conversion or a channel calculation. The analysis
+   warns about a pressure declared in volts, and the desktop app refuses it.
+4. **Open or export the recording.** Every command opens native `.adicht`
+   files when the `desktop` extra is installed. A pressure that LabChart
+   converts or derives with a channel calculation, such as a pressure stored in
+   volts or a Pdi that is not stored, needs
+   [`labchart_formulas`](docs/review.md#channels-calculated-by-labchart).
+   Otherwise, set the LabChart time display to **Start from Block** and export
+   as text with **Block header** selected. [Export settings](img/lc_signal_export.png)
 5. **Give the channel names and the flow sign.** Inspiratory flow is
    **negative for spontaneous breathing** and **positive for mechanical
    ventilation** unless `inspiratory_flow_positive` says otherwise.
