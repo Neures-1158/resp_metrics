@@ -7,7 +7,8 @@
 [![MIT license](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 `resp_metrics` is an open-source Python package built by respiratory physiology
-researchers at NEURES for the research community. It turns annotated
+researchers for their own research and shared with the research community.
+It turns annotated
 ADInstruments LabChart recordings into one row per breath, with measurements of
 ventilation, respiratory effort, and, for suitable recordings, ventilator
 mechanics. It also measures maximal inspiratory manoeuvres and twitch pressures.
@@ -256,7 +257,7 @@ given in [CITATION.cff](CITATION.cff). For an analysis run from an unreleased
 checkout, also report the commit SHA. Each run's `manifest.json` records the
 versions used.
 
-> Bachasson, D. *resp_metrics* (Version 0.3.1) [Computer software].
+> Bachasson, D. *resp_metrics* (Version 0.3.2) [Computer software].
 > [github.com/Neures-1158/resp_metrics](https://github.com/Neures-1158/resp_metrics)
 
 ## Licence
