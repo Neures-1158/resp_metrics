@@ -5,40 +5,53 @@
 <title>resp_metrics</title>
 <style>
   :root {
-    --ink: #1d2327; --muted: #5f6b73; --line: #d9dee2; --panel: #f6f7f8;
-    --accent: #1f5f8b; --accent-ink: #fff; --warn: #8a5300; --warn-bg: #fff6e5;
-    --error: #a02020; --error-bg: #fdeeee; --ok: #22603a;
+    --ink: #172b3b; --muted: #43586b; --line: #d5e0e9; --paper: #eef3f8; --surface: #fff;
+    --accent: #235a87; --accent-hover: #17476e; --accent-soft: #e5f0f9;
+    --warn: #854919; --warn-bg: #faeddd; --error: #8e3c2c; --error-bg: #f8ece8;
+    --flow: #176c64; --airway: #63728a; --pes: #28629d; --pga: #ab6738; --pdi: #79578d;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: var(--ink); background: #fff; }
-  header { padding: 20px 32px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 16px; }
-  header h1 { margin: 0; font-size: 19px; font-weight: 600; }
-  header span { color: var(--muted); }
-  main { padding: 20px 32px 96px; max-width: 980px; }
-  section { margin-bottom: 26px; }
-  h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--muted); }
-  .file { display: flex; gap: 12px; align-items: center; }
-  .file b { font-weight: 600; }
-  .grid { display: grid; grid-template-columns: 190px minmax(0, 300px) 1fr; gap: 8px 14px; align-items: center; }
-  .grid label { color: var(--ink); }
-  .grid small { color: var(--muted); }
-  select, input[type=text], input[type=number] { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; min-width: 0; }
-  select:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  button { font: inherit; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-  button:disabled { opacity: .5; cursor: default; }
-  .ratings-row { display: grid; grid-template-columns: 190px minmax(0, 300px) auto; gap: 8px 14px; margin-bottom: 6px; }
+  body { margin: 0; font: 13.5px/1.5 "Avenir Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); }
+  header { padding: 18px 32px 16px; background: var(--ink); color: #fff; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
+  header span { color: #b8c7d4; }
+  main { padding: 22px 32px 104px; max-width: 1000px; }
+  section { margin-bottom: 14px; padding: 16px 18px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
+  h2 { font-size: 15px; font-weight: 700; margin: 0 0 12px; }
+  .file { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .file b { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+  .file .meta { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: 210px minmax(0, 290px) 1fr; gap: 9px 14px; align-items: center; }
+  .grid label { font-weight: 600; }
+  .grid small, .ratings-hint { color: var(--muted); font-size: 12px; }
+  #channels label { padding-left: 10px; border-left: 3px solid var(--lead, transparent); line-height: 1.25; }
+  select, input[type=text], input[type=number] { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); width: 100%; min-width: 0; }
+  select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { font: inherit; font-weight: 600; padding: 7px 14px; min-height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--accent-soft); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button:disabled { opacity: .45; cursor: default; }
+  .ratings-row { display: grid; grid-template-columns: 210px minmax(0, 290px) auto; gap: 8px 14px; margin-bottom: 8px; }
   .ratings-row button { justify-self: start; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { padding: 2px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+  .chips:empty { display: none; }
+  .chip { padding: 2px 8px; border-radius: 5px; background: var(--paper); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .check { display: flex; gap: 8px; align-items: center; }
-  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 32px; background: #fff; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+  .check input { accent-color: var(--accent); }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 32px; background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   footer .spacer { flex: 1; }
-  #status { margin: 0 0 18px; padding: 10px 12px; border-radius: 6px; display: none; white-space: pre-wrap; }
+  #status { margin: 0 0 14px; padding: 10px 14px; border-radius: 7px; display: none; white-space: pre-wrap; border-left: 3px solid; }
   #status.error { display: block; color: var(--error); background: var(--error-bg); }
   #status.warn { display: block; color: var(--warn); background: var(--warn-bg); }
-  #status.busy { display: block; color: var(--muted); background: var(--panel); }
+  #status.busy { display: block; color: var(--ink); background: var(--accent-soft); border-color: var(--accent); }
   .hidden { display: none; }
+  @media (max-width: 760px) {
+    header, main, footer { padding-inline: 16px; }
+    .grid, .ratings-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .grid small { margin-bottom: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -50,7 +63,7 @@
     <h2>Recording</h2>
     <div class="file">
       <button id="choose" class="primary">Choose recording…</button>
-      <span id="file">No recording selected. LabChart text exports (.txt) and native files (.adicht) are accepted.</span>
+      <span id="file">LabChart text exports (.txt) and native files (.adicht).</span>
     </div>
   </section>
 
@@ -119,6 +132,7 @@ const CHANNELS = [
   ["spo2_col", "SpO₂", "%"],
   ["stim_col", "Stimulation", "Optional. Each pulse is a twitch"],
 ];
+const LEADS = { flow_col: "flow", pressure_col: "airway", pes_col: "pes", pga_col: "pga", pdi_col: "pdi" };
 const UNITS = ["", "L/s", "L/min", "mL/s", "mL/min"];
 let recording = null;
 const $ = (id) => document.getElementById(id);
@@ -147,13 +161,16 @@ function buildForm(info) {
   if (recording) {
     $("file").innerHTML = "";
     const name = document.createElement("b"); name.textContent = info.name;
-    $("file").append(name, ` · ${info.blocks.length} block${info.blocks.length > 1 ? "s" : ""} · ${info.channels.length} channels`);
+    const meta = document.createElement("span"); meta.className = "meta";
+    meta.textContent = `${info.blocks.length} block${info.blocks.length > 1 ? "s" : ""}, ${info.channels.length} channels`;
+    $("file").append(name, " ", meta);
   }
   const names = $("channel-names"); names.innerHTML = "";
   for (const channel of info.channels) names.append(option(channel.name, channel.unit || ""));
   const grid = $("channels"); grid.innerHTML = "";
   for (const [key, label, help] of CHANNELS) {
     const caption = document.createElement("label"); caption.htmlFor = key; caption.textContent = label;
+    if (LEADS[key]) caption.style.setProperty("--lead", `var(--${LEADS[key]})`);
     let field;
     if (key === "flow_unit") {
       field = document.createElement("select"); field.id = key;

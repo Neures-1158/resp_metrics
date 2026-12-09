@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The desktop setup window uses the review's colours and typeface, and each channel shows its trace colour in the setup and in the review's signal list.
+
 ## [0.3.2] - 2026-12-09
 
 ### Fixed
