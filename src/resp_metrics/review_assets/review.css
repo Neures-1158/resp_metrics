@@ -209,3 +209,11 @@ td { padding: 5px 6px; border-bottom: 1px solid #e5edf4; }
 .overview-flagged::before { border-bottom: 5px solid #a4382b; }
 
 .metric-label abbr.quality-badge { text-decoration: none; }
+
+/* Each signal keeps its trace colour, as in the setup window. */
+.channel-list label { padding-left: 7px; border-left: 3px solid transparent; }
+.channel-list label:has(input[value="Flow"]) { border-left-color: #176c64; }
+.channel-list label:has(input[value="Airway"]) { border-left-color: #63728a; }
+.channel-list label:has(input[value="Pes"]) { border-left-color: #28629d; }
+.channel-list label:has(input[value="Pga"]) { border-left-color: #ab6738; }
+.channel-list label:has(input[value="Pdi"]) { border-left-color: #79578d; }
