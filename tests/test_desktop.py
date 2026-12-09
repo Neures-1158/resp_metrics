@@ -149,3 +149,17 @@ def test_desktop_smoke_run_serves_the_review(tmp_path):
     source = tmp_path / "pressures.txt"
     source.write_bytes((DATA / "labchart_file_pressures.example.txt").read_bytes())
     assert smoke(source) == dict(cycles=44, warnings=[])
+
+
+def test_check_units_accepts_a_pressure_recomputed_by_labchart_formulas():
+    from resp_metrics.desktop import check_units
+
+    info = {"channels": [{"name": "Pes", "unit": "V"}, {"name": "Pga", "unit": "V"}]}
+    with pytest.raises(ValueError, match="labchart_formulas"):
+        check_units(info, {"pes_col": "Pes"})
+    formulas = {"Pes": "cmH2O", "Pga": {"unit": "cmH2O", "source": "formula"}}
+    check_units(
+        info, {"pes_col": "Pes", "pga_col": "Pga", "labchart_formulas": formulas}
+    )
+    with pytest.raises(ValueError, match="'Pga' is stored in 'mmHg'"):
+        check_units(info, {"pga_col": "Pga", "labchart_formulas": {"Pga": "mmHg"}})

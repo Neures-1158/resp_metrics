@@ -358,6 +358,35 @@ def load_labchart(path):
     return lc
 
 
+def _load_native(path, channels, labchart_formulas=None):
+    """Read an ``.adicht`` recording in memory, reusing the remembered one.
+
+    A remembered recording is reused only when it was read with the same
+    ``labchart_formulas``.
+    """
+    from ._adicht import in_process, read_adicht
+
+    lc = _LOADED.get("file")
+    stat = Path(path).stat()
+    key = (str(Path(path).resolve()), stat.st_mtime_ns, stat.st_size, LabChartFile)
+    wanted = dict(labchart_formulas or {})
+    if (
+        lc is not None
+        and _LOADED.get("key") == key
+        and lc.metadata.get("labchart_formulas", {}) == wanted
+        and set(channels) <= set(lc.channels)
+    ):
+        return lc
+    if not in_process():
+        raise ValueError(
+            "Reading .adicht files needs the adichtion library. "
+            'Install the desktop extra: uv pip install "resp_metrics[desktop]".'
+        )
+    lc = read_adicht(path, channels, labchart_formulas)[0]
+    remember_labchart(path, lc)
+    return lc
+
+
 def remember_labchart(path, lc):
     """Make ``load_labchart(path)`` return ``lc`` while the file is unchanged."""
     stat = Path(path).stat()
@@ -459,6 +488,7 @@ def compute_from_labchart(
     output_prefix: str | None = None,
     block_names: dict[int, str] | None = None,
     cycle_source: str = "comments",
+    labchart_formulas: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """One-call pipeline with explicit channels and comment-based cycles.
 
@@ -540,6 +570,17 @@ def compute_from_labchart(
         the start of the inspiratory effort (suited to loaded breathing).
         Detected markers replace the cycle comments of the analysed blocks
         and should be checked in the review window.
+    labchart_formulas : dict or None, default None
+        Native ``.adicht`` recordings only. Channels whose displayed values
+        come from a LabChart channel calculation, mapped to their unit, for
+        example ``{"Pes": "cmH2O", "Pdi": "cmH2O"}``. A channel uses
+        LabChart's units conversion to that unit or the expression in the
+        recording settings (arithmetic and ``Lowpass``), whichever the
+        recording holds. When it holds both, the analysis stops until
+        ``{"unit": "cmH2O", "source": "stored"}`` or ``"formula"`` is given. ``Lowpass`` is approximated by a zero-phase
+        filter, so values can differ from LabChart within about one second of
+        the block edges. The source of each channel is recorded per block in
+        ``analysis["computed_channels"]``.
 
     Returns
     -------
@@ -569,7 +610,30 @@ def compute_from_labchart(
         and ``run_dir`` (published export directory, or None).
         QC tables follow the same single/multi-block structure as metric tables.
     """
-    lc = load_labchart(path)
+    if Path(path).suffix.lower() == ".adicht":
+        lc = _load_native(
+            path,
+            [
+                c
+                for c in (
+                    flow_col,
+                    volume_col,
+                    pressure_col,
+                    pes_col,
+                    pga_col,
+                    pdi_col,
+                    petco2_col,
+                    spo2_col,
+                    *_resolve_ratings(rating_cols, vas_s_col, vas_a_col).values(),
+                )
+                if c is not None
+            ],
+            labchart_formulas,
+        )
+    elif labchart_formulas:
+        raise ValueError("labchart_formulas needs a native .adicht recording")
+    else:
+        lc = load_labchart(path)
     labels = block_labels(lc, (insp_label, expi_label))
 
     if output_dir is not None and output_prefix is None:
@@ -777,6 +841,8 @@ def compute_from_labchart(
         parameters["cycle_source"] = cycle_source
     if flow_lowpass_hz:
         parameters["flow_lowpass_hz"] = float(flow_lowpass_hz)
+    if labchart_formulas:
+        parameters["labchart_formulas"] = dict(labchart_formulas)
     result["analysis"] = dict(
         parameters=parameters,
         blocks=selected,
@@ -787,6 +853,10 @@ def compute_from_labchart(
             flow_sign=sign_checks,
         ),
     )
+    if labchart_formulas:
+        result["analysis"]["computed_channels"] = {
+            n: lc.metadata["blocks"][n - 1].get("Computed", {}) for n in selected
+        }
     result["run_dir"] = None
     if output_dir is not None:
         from .export import save_run

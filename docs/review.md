@@ -84,10 +84,54 @@ resuming.
 Select stored, calibrated channels. The app checks the flow unit in each
 selected block, expects pressures in cmH₂O and an optional volume channel in
 litres. Omit `--flow-unit` to use the stored unit. The converter may align
-channels with differing sample rates by interpolation. For LabChart-calculated
-channels, unavailable calibration, or grouped respiratory markers, use a
-LabChart TXT export. Check agreement against a matching LabChart TXT before
-using native imports for quantitative research.
+channels with differing sample rates by interpolation. For unavailable
+calibration or grouped respiratory markers, use a LabChart TXT export. Check
+agreement against a matching LabChart TXT before using native imports for
+quantitative research.
+
+### Channels calculated by LabChart
+
+A recording can store a pressure in volts and display it in cmH₂O through a
+LabChart channel calculation, or not store a derived channel such as Pdi at
+all. The option `labchart_formulas` recomputes the named channels from the
+expressions kept in the recording settings. It is read in memory only, so it
+needs the adichtion library rather than an `--adichtion` executable. Give it
+in the JSON configuration (`--config`), also accepted by the batch and by
+`compute_from_labchart` and `compute_maneuvers`:
+
+```json
+{
+  "labchart_formulas": {
+    "Pmo": {"unit": "cmH2O", "source": "formula"},
+    "Pes": "cmH2O",
+    "Pga": "cmH2O",
+    "Pdi": "cmH2O"
+  }
+}
+```
+
+A channel given by its unit uses whichever the recording holds: LabChart's
+units conversion to that unit, or the last expression of the channel. When it
+holds both, the analysis stops and lists those channels, because the recording
+does not say which one LabChart shows. Some recordings show the expression,
+such as an offset `Ch5 - 0.9` on a pressure already in cmH₂O, while others keep
+an expression copied from another recording that LabChart does not apply.
+Compare one block with a LabChart export, then give each of these channels
+`"source": "stored"` or `"source": "formula"`. The choice can differ between
+channels of one recording.
+
+In an expression, `ChN` is the displayed value of channel N. When a channel
+refers to itself, `ChN` is its stored value, in the converted unit when the
+units conversion is on and in volts otherwise. Supported are numbers,
+`+ - * /` and `Lowpass(x, cutoff)`.
+
+`Lowpass` is approximated by a zero-phase second-order filter. In 28
+recordings compared with LabChart exports of the same blocks, the recomputed
+channels matched exactly, except channels with `Lowpass`, which differed by
+about 0.015 cmH₂O inside a block and by up to 0.3 cmH₂O in its first half
+second and last second.
+The analysis records the option in its parameters and the source of every
+channel per block under `computed_channels` in the manifest.
 
 ## Review workflow
 

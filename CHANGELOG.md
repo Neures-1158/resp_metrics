@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `labchart_formulas` to recompute channels that a native `.adicht`
+  recording displays through a LabChart channel calculation, such as a
+  pressure stored in volts or a Pdi that is not stored. The expressions come
+  from the recording settings (arithmetic and `Lowpass`, the latter
+  approximated by a zero-phase filter). When a channel holds both an active
+  units conversion and a formula, the analysis asks for `"source": "stored"`
+  or `"formula"`. The analysis records the source of every channel per
+  block. Available in `compute_from_labchart`, `compute_maneuvers`, the
+  review and the batch JSON. See
+  [Channels calculated by LabChart](docs/review.md#channels-calculated-by-labchart).
+- `compute_from_labchart` reads a native `.adicht` path in memory when the
+  adichtion library is installed.
+
+### Fixed
+
+- Keep a comment that LabChart placed at the very end of a native block, one
+  tick after its last sample, on the block's last row. The in-memory reader of
+  0.3.0 dropped it, so the block lost its name and MIP blocks named that way
+  were not measured.
+- Accept a pressure recomputed by `labchart_formulas` in the desktop app,
+  which refused it as stored in volts.
+
 ## [0.3.0] - 2026-12-08
 
 ### Changed
