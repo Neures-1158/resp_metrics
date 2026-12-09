@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-09
+
 ### Changed
 
 - The `desktop` extra pins adichtion 1.2.0 with the fix for records that leave channel slots inactive, in place of a fork commit based on 1.1.0. Native recordings read the same samples.
