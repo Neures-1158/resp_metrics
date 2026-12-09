@@ -43,7 +43,7 @@ desktop = [
   "dash>=3.0,<5",
   "plotly>=6,<7",
   "pywebview>=5,<7",
-  "adichtion @ git+https://github.com/Neures-1158/adichtion.git@42d4d342dfdacde24e8898887aca2fbe591cd3bf ; python_version >= '3.11'",
+  "adichtion @ git+https://github.com/Neures-1158/adichtion.git@5647a96d91cc84c5f5aabe0bdb66dee81467e490 ; python_version >= '3.11'",
 ]
 dev = [
   "pytest>=7",
