@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="img/logo-mark.svg" alt="resp_metrics logo" width="110">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/logo-dark.png">
+    <img src="img/logo.png" alt="resp_metrics" width="360">
+  </picture>
 </p>
 
 # resp_metrics
@@ -261,7 +264,7 @@ given in [CITATION.cff](CITATION.cff). For an analysis run from an unreleased
 checkout, also report the commit SHA. Each run's `manifest.json` records the
 versions used.
 
-> Bachasson, D. *resp_metrics* (Version 0.3.3) [Computer software].
+> Bachasson, D. *resp_metrics* (Version 0.3.4) [Computer software].
 > [github.com/Neures-1158/resp_metrics](https://github.com/Neures-1158/resp_metrics)
 
 ## Licence

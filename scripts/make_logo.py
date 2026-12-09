@@ -142,8 +142,6 @@ def main():
         f"wrote {mark.relative_to(ROOT)}, {lockup.relative_to(ROOT)}, {lockup_dark.relative_to(ROOT)}"
     )
 
-    write_png(mark, IMG / "logo-mark.png", 1024)
-    write_png(mark, IMG / "logo-mark-256.png", 256)
     write_png(lockup, IMG / "logo.png", 2125, 512)
     write_png(lockup_dark, IMG / "logo-dark.png", 2125, 512)
     make_favicon(mark, REVIEW_ASSETS / "favicon.ico")

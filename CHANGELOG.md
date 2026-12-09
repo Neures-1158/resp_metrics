@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-09
+
 ### Added
 
-- Project logo and icon in the line-icon style of the author's other research apps: SVG masters and PNG exports in `img/` (`logo.svg`, `logo-dark.svg`, `logo-mark.svg`), a favicon and header mark for the review app, and a macOS app icon (`packaging/macos/resp_metrics.icns`) used by `packaging/macos/build_app.sh`. Regenerate with `python scripts/make_logo.py`.
+- Project logo and app icon in the line-icon style of the author's other research apps: SVG masters and PNG exports in `img/` (`logo.svg`, `logo-dark.svg`, `logo-mark.svg`), a favicon and header mark for the review app, and a macOS app icon (`packaging/macos/resp_metrics.icns`) used by `packaging/macos/build_app.sh`. Regenerate with `python scripts/make_logo.py`.
 
 ### Changed
 
