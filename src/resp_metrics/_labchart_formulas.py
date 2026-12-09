@@ -144,8 +144,8 @@ def displayed_channels(record, titles, wanted, formulas, units):
     shows the formula in some recordings, while others keep a formula copied
     from another recording that LabChart does not apply, and the file does not
     tell them apart. ``ChN`` names the displayed value of channel N. When the
-    formula refers to its own slot, ``ChN`` is the stored value: in the
-    converted unit when the conversion is on, in volts otherwise.
+    formula refers to its own slot, ``ChN`` is the channel input in volts,
+    before any units conversion: LabChart applies the formula to the input.
     Returns ``(values, sources)``.
     """
     specs = {title: channel_spec(title, spec) for title, spec in units.items()}
@@ -177,10 +177,14 @@ def displayed_channels(record, titles, wanted, formulas, units):
             '{"unit": ..., "source": "formula"} in labchart_formulas.'
         )
 
-    def stored(slot):
+    def stored(slot, volts=False):
         if record.samples_per_tick(slot) == 0:
             raise ValueError(f"{titles[slot]!r} has no stored samples in this block")
-        return record.read_ticks(slot)
+        values = record.read_ticks(slot)
+        conversion = record.units(slot) if volts else None
+        if conversion is not None and conversion.enabled:
+            values = (values - conversion.offset) / conversion.slope
+        return values
 
     def shown(slot, active=frozenset()):
         if slot in cache:
@@ -206,7 +210,9 @@ def displayed_channels(record, titles, wanted, formulas, units):
             )
         result = evaluate(
             expression,
-            lambda ref: stored(ref) if ref == slot else shown(ref, active | {slot}),
+            lambda ref: (
+                stored(ref, volts=True) if ref == slot else shown(ref, active | {slot})
+            ),
             record.tick_rate_hz,
         )
         result = np.broadcast_to(np.asarray(result, float), (record.ticks,)).copy()

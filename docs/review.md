@@ -121,8 +121,8 @@ Compare one block with a LabChart export, then give each of these channels
 channels of one recording.
 
 In an expression, `ChN` is the displayed value of channel N. When a channel
-refers to itself, `ChN` is its stored value, in the converted unit when the
-units conversion is on and in volts otherwise. Supported are numbers,
+refers to itself, `ChN` is its input in volts, before any units conversion,
+as in LabChart. Supported are numbers,
 `+ - * /` and `Lowpass(x, cutoff)`.
 
 `Lowpass` is approximated by a zero-phase second-order filter. In 28

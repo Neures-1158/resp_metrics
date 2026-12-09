@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A LabChart formula that refers to its own channel now uses the channel input in volts, as LabChart does, also when the channel's units conversion is on. It used the converted value, which gave a Pmo of about −10⁶ cmH₂O in recordings that hold both.
+
 ### Changed
 
 - The desktop setup window uses the review's colours and typeface, and each channel shows its trace colour in the setup and in the review's signal list.

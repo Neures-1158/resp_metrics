@@ -56,8 +56,9 @@ def test_channel_spec():
 
 
 class _Units:
-    def __init__(self, enabled, units, lsb=0.5, slope=2.0):
-        self.enabled, self.units, self.lsb, self.slope = enabled, units, lsb, slope
+    def __init__(self, enabled, units, lsb=0.5, slope=2.0, offset=0.0):
+        self.enabled, self.units, self.lsb = enabled, units, lsb
+        self.slope, self.offset = slope, offset
 
 
 class _Record:
@@ -80,7 +81,7 @@ class _Record:
         if not units:
             return raw
         value = raw * (u.lsb if u else 1.0)
-        return value * u.slope if u and u.enabled else value
+        return value * u.slope + u.offset if u and u.enabled else value
 
 
 TITLES = ["Flow", "Pes", "Pga", "Pdi"]
@@ -120,7 +121,8 @@ def test_displayed_channels_choose_stored_conversion_or_formula():
         both,
         {"Pga": {"unit": "cmH2O", "source": "formula"}},
     )
-    np.testing.assert_allclose(forced["Pga"], pga - 0.9)  # own slot in cmH2O
+    # Own slot: the input in volts, before the conversion.
+    np.testing.assert_allclose(forced["Pga"], np.full(4, 10 * 0.5) - 0.9)
     assert sources == {"Pga": "formula Ch3 - 0.9"}
     kept, sources = lf.displayed_channels(
         record, TITLES, ["Pga"], both, {"Pga": {"unit": "cmH2O", "source": "stored"}}
