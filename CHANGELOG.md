@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `desktop` extra pins adichtion 1.2.0 with the fix for records that leave channel slots inactive, in place of a fork commit based on 1.1.0. Native recordings read the same samples.
 - The desktop setup window uses the review's colours and typeface, and each channel shows its trace colour in the setup and in the review's signal list.
 
 ## [0.3.2] - 2026-12-09
