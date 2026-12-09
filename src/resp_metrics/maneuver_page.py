@@ -12,7 +12,8 @@ from .maneuvers import _DIRECTION, _pressures
 
 __all__ = ["maneuver_page"]
 
-_COLOURS = {"Pmo": "#4c78a8", "Pes": "#e45756", "Pga": "#54a24b", "Pdi": "#b279a2"}
+# Same trace colours as the review (review_plot.COLORS; Pmo is the airway pressure).
+_COLOURS = {"Pmo": "#63728a", "Pes": "#28629d", "Pga": "#ab6738", "Pdi": "#79578d"}
 _TWITCH_WINDOW = (-0.1, 0.4)
 _MAX_POINTS = 3000
 
@@ -36,13 +37,20 @@ def _table(frame, columns):
 def _figure(title, height=260):
     fig = go.Figure()
     fig.update_layout(
-        title=dict(text=title, font=dict(size=13)),
+        title=dict(text=title, font=dict(size=13, color="#1D1C1A")),
+        font=dict(
+            family="Inter, system-ui, -apple-system, sans-serif",
+            size=11,
+            color="#6B675F",
+        ),
         height=height,
         margin=dict(l=50, r=10, t=36, b=36),
         template="plotly_white",
         legend=dict(orientation="h", y=-0.25),
         yaxis_title="cmH₂O",
     )
+    fig.update_xaxes(gridcolor="#EFEBE3")
+    fig.update_yaxes(gridcolor="#EFEBE3", zerolinecolor="#DDD8CD")
     return fig
 
 
@@ -124,19 +132,24 @@ def maneuver_page(lc, result, options, title):
     return f"""<!doctype html><html><head><meta charset="utf-8">
 <title>{html.escape(title)}</title>
 <style>
-body {{ font: 14px -apple-system, system-ui, sans-serif; margin: 0; color: #1d2329; background: #fff; }}
-header {{ position: sticky; top: 0; background: #fff; border-bottom: 1px solid #dde1e5;
+body {{ font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; color: #1D1C1A; background: #F6F4EF; }}
+header {{ position: sticky; top: 0; background: #FFFFFF; border-bottom: 1px solid #E6E2D9;
   padding: 12px 24px; display: flex; gap: 12px; align-items: center; z-index: 2; }}
+h1, h2 {{ font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-weight: 600; letter-spacing: -0.01em; }}
 header h1 {{ font-size: 17px; margin: 0; flex: 1; }}
-main {{ padding: 8px 24px 40px; }}
-h2 {{ font-size: 15px; margin: 24px 0 8px; }}
-table {{ border-collapse: collapse; font-variant-numeric: tabular-nums; }}
-th, td {{ border-bottom: 1px solid #e6e9ec; padding: 4px 10px; text-align: right; }}
+main {{ padding: 12px 24px 40px; }}
+h2 {{ font-size: 16px; margin: 28px 0 10px; }}
+table {{ border-collapse: collapse; font-variant-numeric: tabular-nums; background: #FFFFFF; border: 1px solid #E6E2D9; border-radius: 10px; }}
+th, td {{ border-bottom: 1px solid #EFEBE3; padding: 5px 10px; text-align: right; }}
+th {{ color: #6B675F; font-weight: 500; font-size: 12.5px; }}
 th:nth-child(2), td:nth-child(2) {{ text-align: left; }}
-.note {{ color: #5b6570; max-width: 70ch; }}
-.plots {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 8px; }}
-button {{ font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #b8c0c8; background: #f6f7f8; }}
-#status {{ color: #2f6b3a; }}
+.note {{ color: #4E4B45; max-width: 70ch; }}
+.plots {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }}
+.plots > * {{ background: #FFFFFF; border: 1px solid #E6E2D9; border-radius: 16px; overflow: hidden; }}
+button {{ font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 10px; border: 1px solid #1F5FA8; background: #1F5FA8; color: #fff; cursor: pointer; }}
+button:hover {{ background: #174A84; }}
+button:focus-visible {{ outline: 2px solid #1F5FA8; outline-offset: 2px; }}
+#status {{ color: #0F6B63; }}
 </style></head><body>
 <header><h1>{html.escape(title)}</h1><span id="status"></span>
 <button onclick="save()">Save CSV…</button></header>

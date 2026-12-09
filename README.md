@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="img/logo-mark.svg" alt="resp_metrics logo" width="110">
+</p>
+
 # resp_metrics
 
 **Breath-by-breath analysis for respiratory physiology research**

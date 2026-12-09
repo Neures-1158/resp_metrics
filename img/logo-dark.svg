@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4250 1024" width="4250" height="1024">
+  <g>  <rect width="1024" height="1024" rx="256" fill="#1E2A3A"/>
+  <g transform="translate(70.4 70.4) scale(36.800)" fill="none" stroke="#6FA3E8" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke-width="1.3" opacity="0.55"><path d="M6 5v14"/><path d="M14 5v14"/></g>
+    <path d="M3 12h3C8 12 8 18 10 18C12 18 13 14 14 12C15 10 16 6 18 6C20 6 20.5 12 21 12" stroke-width="2.3"/>
+  </g>
+</g>
+  <text x="1230" y="680" font-family="Inter, 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="500" font-weight="600" letter-spacing="-10" fill="#F0EFEC">resp_metrics</text>
+</svg>

@@ -57,7 +57,7 @@ dev = [
 ]
 
 [tool.setuptools.package-data]
-resp_metrics = ["review_assets/*.css", "review_assets/*.js", "desktop_assets/*.html"]
+resp_metrics = ["review_assets/*.css", "review_assets/*.js", "review_assets/*.ico", "review_assets/*.svg", "desktop_assets/*.html"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -287,8 +287,17 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
             [
                 html.Div(
                     [
-                        html.H1("resp_metrics"),
-                        html.Div(data.source.name, className="source"),
+                        html.Img(
+                            src=app.get_asset_url("mark.svg"),
+                            alt="",
+                            className="brand-mark",
+                        ),
+                        html.Div(
+                            [
+                                html.H1("resp_metrics"),
+                                html.Div(data.source.name, className="source"),
+                            ],
+                        ),
                     ],
                     className="recording",
                 ),
