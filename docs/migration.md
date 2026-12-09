@@ -3,6 +3,12 @@
 Each section lists the changes that can alter results or break existing code
 when upgrading. See the [changelog](../CHANGELOG.md) for the full list.
 
+## From 0.3.0 to 0.3.1
+
+Native `.adicht` recordings whose block names sit at the very end of the
+block now keep them. Those blocks change `block_name`, and MIP or twitch
+blocks named that way are now measured.
+
 ## From 0.2.0 to 0.3.0
 
 ### Block names
