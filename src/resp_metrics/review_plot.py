@@ -21,8 +21,8 @@ _INSPI_COLOR = "#237b62"
 _EXPI_COLOR = "#c48b37"
 
 _HOVER_LABEL = dict(
-    bgcolor="#172b3b",
-    bordercolor="#172b3b",
+    bgcolor="#1D1C1A",
+    bordercolor="#1D1C1A",
     font=dict(color="#ffffff", size=12),
     align="left",
 )
@@ -54,7 +54,7 @@ def envelope_indices(values, limit=1800):
     return np.unique(indices)
 
 
-RAW_COLOR = "#b9c1c8"
+RAW_COLOR = "#C9C4B9"
 
 
 def _raw_flow(frame, x, index, **position):
@@ -132,9 +132,9 @@ def overview_figure(data, block, number, *, flagged=None):
                 layer="below",
                 x0=selected["t_inspi"],
                 x1=selected["t_next_inspi"],
-                fillcolor="rgba(35,90,135,0.18)",
+                fillcolor="rgba(31,95,168,0.16)",
                 line_width=1,
-                line_color="#235a87",
+                line_color="#1F5FA8",
             )
         )
     for times, color in (
@@ -165,7 +165,7 @@ def overview_figure(data, block, number, *, flagged=None):
             x0=cycle.t_inspi,
             x1=cycle.t_next_inspi,
             line=dict(
-                color="#a4382b" if cycle.n_cycle in flagged else "#477381",
+                color="#C2560F" if cycle.n_cycle in flagged else "#A8A399",
                 width=5 if cycle.n_cycle in flagged else 2,
             ),
         )
@@ -181,7 +181,7 @@ def overview_figure(data, block, number, *, flagged=None):
                 y=[0.5] * len(flagged_cycles),
                 yaxis="y2",
                 mode="markers",
-                marker=dict(color="#a4382b", size=8, symbol="diamond"),
+                marker=dict(color="#C2560F", size=8, symbol="diamond"),
                 customdata=[
                     f"<b>Cycle {n:02d} · Flagged</b><br>{flagged[n]}"
                     for n in flagged_cycles["n_cycle"]
@@ -201,11 +201,15 @@ def overview_figure(data, block, number, *, flagged=None):
         hovermode="closest",
         hoverlabel=_HOVER_LABEL,
         uirevision=f"overview-{block}",
-        font=dict(family="Arial", size=11, color="#52615c"),
+        font=dict(
+            family="Inter, system-ui, -apple-system, sans-serif",
+            size=11,
+            color="#6B675F",
+        ),
         paper_bgcolor="rgba(0,0,0,0)",
     )
-    fig.update_yaxes(title_text=flow_label(data, "L/s"), zerolinecolor="#d8e1de")
-    fig.update_xaxes(title_text="Time from block start (s)", gridcolor="#edf1ef")
+    fig.update_yaxes(title_text=flow_label(data, "L/s"), zerolinecolor="#DDD8CD")
+    fig.update_xaxes(title_text="Time from block start (s)", gridcolor="#EFEBE3")
     return fig
 
 
@@ -314,7 +318,7 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
                     fig.add_vrect(
                         x0=ref["baseline_start"],
                         x1=ref["baseline_end"],
-                        fillcolor="#83938d",
+                        fillcolor="#A8A399",
                         opacity=0.13,
                         line_width=0,
                         row=row,
@@ -324,7 +328,7 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
                     fig.add_hline(
                         y=base,
                         line_dash="dash",
-                        line_color="#7e9189",
+                        line_color="#6B675F",
                         line_width=1,
                         row=row,
                         col=1,
@@ -332,13 +336,13 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
             if first is not None and np.isfinite(base):
                 _area(fig, t, y, first, last, base, "rgba(46,114,144,0.16)", row)
         if channel == "Flow":
-            fig.add_hline(y=0, line_color="#c3d0ca", line_width=1, row=row, col=1)
+            fig.add_hline(y=0, line_color="#DDD8CD", line_width=1, row=row, col=1)
         fig.update_yaxes(
             title_text=f"{flow_label(data) if channel == 'Flow' else label} · "
             f"{'L/s' if channel == 'Flow' else 'cmH₂O'}",
             row=row,
             col=1,
-            gridcolor="#edf1ef",
+            gridcolor="#EFEBE3",
             zeroline=False,
         )
         for onset, label, color in (
@@ -362,13 +366,17 @@ def cycle_figure(data, block, number, channels, reference_mode="baseline"):
         height=max(250, 108 * len(channels)),
         showlegend=False,
         margin=dict(l=75, r=20, t=24, b=38),
-        font=dict(family="Arial", size=11, color="#52615c"),
+        font=dict(
+            family="Inter, system-ui, -apple-system, sans-serif",
+            size=11,
+            color="#6B675F",
+        ),
         paper_bgcolor="rgba(0,0,0,0)",
         hovermode="closest",
         hoverlabel=_HOVER_LABEL,
         uirevision=f"cycle-{block}-{number}",
     )
-    fig.update_xaxes(range=[float(t[lo]), float(t[hi - 1])], gridcolor="#edf1ef")
+    fig.update_xaxes(range=[float(t[lo]), float(t[hi - 1])], gridcolor="#EFEBE3")
     fig.update_xaxes(title_text="Time from block start (s)", row=len(channels), col=1)
     return fig
 
@@ -517,7 +525,11 @@ def mean_cycle_figure(data, block, channels, decisions):
         height=max(280, 125 * len(channels)),
         margin=dict(l=75, r=20, t=24, b=38),
         paper_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Arial", size=11, color="#52615c"),
+        font=dict(
+            family="Inter, system-ui, -apple-system, sans-serif",
+            size=11,
+            color="#6B675F",
+        ),
         hovermode="closest",
         hoverlabel=_HOVER_LABEL,
         uirevision=f"mean-{block}",

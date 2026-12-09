@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 pyinstaller --noconfirm --clean --windowed \
   --name resp_metrics \
+  --icon packaging/macos/resp_metrics.icns \
   --osx-bundle-identifier org.neures.resp_metrics \
   --distpath build/macos/dist --workpath build/macos/work --specpath build/macos \
   --collect-all dash \

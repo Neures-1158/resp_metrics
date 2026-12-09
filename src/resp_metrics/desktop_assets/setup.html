@@ -4,58 +4,74 @@
 <meta charset="utf-8">
 <title>resp_metrics</title>
 <style>
+  /* Shared with the author's other research apps: warm neutrals, one blue accent;
+     orange marks what needs attention. Channel colours match the review traces. */
   :root {
-    --ink: #172b3b; --muted: #43586b; --line: #d5e0e9; --paper: #eef3f8; --surface: #fff;
-    --accent: #235a87; --accent-hover: #17476e; --accent-soft: #e5f0f9;
-    --warn: #854919; --warn-bg: #faeddd; --error: #8e3c2c; --error-bg: #f8ece8;
+    --ground: #F6F4EF; --surface: #FFFFFF; --surface-sunk: #F1EEE7;
+    --border: #E6E2D9; --border-strong: #DDD8CD;
+    --ink: #1D1C1A; --ink-2: #4E4B45; --muted: #6B675F;
+    --accent: #1F5FA8; --accent-hover: #174A84; --accent-soft: #EAF1FA; --accent-soft-ink: #1F4E87;
+    --warn-ink: #A84B0C; --warn-soft: #FDF1E7; --warn-line: #C2560F;
+    --error: #B42318; --error-soft: #FCEDEB;
     --flow: #176c64; --airway: #63728a; --pes: #28629d; --pga: #ab6738; --pdi: #79578d;
+    --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Space Grotesk", Inter, system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 13.5px/1.5 "Avenir Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); }
-  header { padding: 18px 32px 16px; background: var(--ink); color: #fff; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
-  header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
-  header span { color: #b8c7d4; }
-  main { padding: 22px 32px 104px; max-width: 1000px; }
-  section { margin-bottom: 14px; padding: 16px 18px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
-  h2 { font-size: 15px; font-weight: 700; margin: 0 0 12px; }
+  body { margin: 0; font: 14px/1.5 var(--font-body); color: var(--ink); background: var(--ground); }
+  h1, h2 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 12px; max-width: 1000px; padding: 14px 32px; }
+  .brand-mark { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+  .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
+  header h1 { margin: 0; font-size: 18px; }
+  header .brand-sub { font-size: 13px; color: var(--muted); }
+  main { padding: 24px 32px 104px; max-width: 1000px; }
+  section { margin-bottom: 16px; padding: 20px 24px 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+  h2 { font-size: 16px; margin: 0 0 14px; }
   .file { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
-  .file b { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+  .file b { font-weight: 600; overflow-wrap: anywhere; }
   .file .meta { color: var(--muted); }
-  .grid { display: grid; grid-template-columns: 210px minmax(0, 290px) 1fr; gap: 9px 14px; align-items: center; }
-  .grid label { font-weight: 600; }
-  .grid small, .ratings-hint { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: 210px minmax(0, 290px) 1fr; gap: 10px 16px; align-items: center; }
+  .grid label { font-weight: 500; }
+  .grid small, .ratings-hint { color: var(--muted); font-size: 12.5px; }
   #channels label { padding-left: 10px; border-left: 3px solid var(--lead, transparent); line-height: 1.25; }
-  select, input[type=text], input[type=number] { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); width: 100%; min-width: 0; }
+  select, input[type=text], input[type=number] { font: inherit; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; }
   select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button { font: inherit; font-weight: 600; padding: 7px 14px; min-height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
-  button:hover:not(:disabled) { background: var(--accent-soft); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-  button:disabled { opacity: .45; cursor: default; }
-  .ratings-row { display: grid; grid-template-columns: 210px minmax(0, 290px) auto; gap: 8px 14px; margin-bottom: 8px; }
+  button { font: inherit; font-weight: 500; padding: 8px 14px; min-height: 36px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--surface-sunk); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button:disabled { color: #C9C4B9; cursor: not-allowed; }
+  button.primary:disabled { background: #C9C4B9; border-color: #C9C4B9; color: #fff; }
+  .ratings-row { display: grid; grid-template-columns: 210px minmax(0, 290px) auto; gap: 8px 16px; margin-bottom: 8px; }
   .ratings-row button { justify-self: start; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
   .chips:empty { display: none; }
-  .chip { padding: 2px 8px; border-radius: 5px; background: var(--paper); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chip { padding: 3px 10px; border-radius: 999px; background: var(--surface-sunk); color: var(--ink-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .check { display: flex; gap: 8px; align-items: center; }
   .check input { accent-color: var(--accent); }
-  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 32px; background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 32px; background: var(--surface); border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   footer .spacer { flex: 1; }
-  #status { margin: 0 0 14px; padding: 10px 14px; border-radius: 7px; display: none; white-space: pre-wrap; border-left: 3px solid; }
-  #status.error { display: block; color: var(--error); background: var(--error-bg); }
-  #status.warn { display: block; color: var(--warn); background: var(--warn-bg); }
-  #status.busy { display: block; color: var(--ink); background: var(--accent-soft); border-color: var(--accent); }
+  #status { margin: 0 0 16px; padding: 12px 16px; border-radius: 10px; display: none; white-space: pre-wrap; }
+  #status.error { display: block; color: var(--error); background: var(--error-soft); }
+  #status.warn { display: block; color: var(--warn-ink); background: var(--warn-soft); box-shadow: inset 3px 0 0 var(--warn-line); }
+  #status.busy { display: block; color: var(--accent-soft-ink); background: var(--accent-soft); }
   .hidden { display: none; }
   @media (max-width: 760px) {
-    header, main, footer { padding-inline: 16px; }
+    .brand, main, footer { padding-inline: 16px; }
     .grid, .ratings-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .grid small { margin-bottom: 8px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<header><h1>resp_metrics</h1><span>Breath-by-breath review of annotated LabChart recordings</span></header>
+<header>
+  <div class="brand">
+    <span class="brand-mark"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g stroke-width="1.3" opacity="0.55"><path d="M6 5v14"/><path d="M14 5v14"/></g><path d="M3 12h3C8 12 8 18 10 18C12 18 13 14 14 12C15 10 16 6 18 6C20 6 20.5 12 21 12" stroke-width="2.3"/></svg></span>
+    <span class="brand-text"><h1>resp_metrics</h1><span class="brand-sub">Breath-by-breath review of annotated LabChart recordings</span></span>
+  </div>
+</header>
 <main>
   <div id="status" role="status" aria-live="polite"></div>
 
