@@ -286,7 +286,7 @@ Pressures must be in cmH₂O.
 
 ## External measurements per cycle
 
-Measurements recorded outside LabChart, such as shear wave elastography maps,
+Measurements recorded outside LabChart, such as imaging or other devices,
 can be summarised over the same cycles once their times are on block time:
 
 ```python
@@ -297,6 +297,6 @@ per_cycle = series_per_cycle(result["cycles"], times_s, values, name="mu")
 
 Each row gives `<name>_n`, `<name>_max` and `<name>_mean` over the cycle,
 `<name>_min_exp` over expiration, `<name>_swing` (maximum minus expiratory
-minimum) and `<name>_at_inspi`. With sparse samples (about 2 per second for
-elastography), the maximum and minimum are taken on the samples and
+minimum) and `<name>_at_inspi`. With sparse samples (for example 2 per
+second), the maximum and minimum are taken on the samples and
 underestimate the true swing of short cycles.

@@ -176,7 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `series_per_cycle(cycles, times, values, name=...)` summarises an external
-  time series sampled independently of LabChart (for example elastography maps
+  time series sampled independently of LabChart (for example imaging measurements
   placed on block time) over each respiratory cycle: sample count, maximum and
   mean over the cycle, minimum over expiration, swing (maximum minus
   expiratory minimum) and the sample nearest to inspiration onset.

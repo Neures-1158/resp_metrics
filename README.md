@@ -150,7 +150,7 @@ and a notebook. [Examples](examples/README.md)
   analogue scales entered on a slider connected to the acquisition system, at
   each inspiration onset. [How ratings are sampled](docs/metrics.md#visual-analogue-scales-and-other-ratings)
 - **Measurements made outside LabChart.** Summarise a separately sampled time
-  series, such as elastography maps, over each breath with `series_per_cycle`.
+  series, such as imaging measurements, over each breath with `series_per_cycle`.
   [Definitions](docs/metrics.md#external-measurements-per-cycle)
 - **Ventilator mechanics (experimental).** With an airway pressure channel, set
   `mechanically_ventilated=True` to estimate PEEP, peak and plateau pressure,
