@@ -1,6 +1,6 @@
 """Summarise an external time series per respiratory cycle.
 
-Measurements sampled independently of LabChart (elastography maps, imaging,
+Measurements sampled independently of LabChart (imaging, other devices,
 ratings entered elsewhere) are placed on block time first. This module then
 reduces them over the cycles returned by :func:`cycles_from_comments`.
 """

@@ -18,7 +18,7 @@ def cycles():
 
 
 def test_statistics_per_cycle():
-    t = np.arange(0, 8, 0.5)  # 2 Hz, as elastography maps
+    t = np.arange(0, 8, 0.5)  # 2 Hz, a sparse external series
     v = np.r_[[10, 20, 30, 25, 15, 12, 11, 10], [10, 40, 50, 30, 20, 9, 8, 12]]
     out = series_per_cycle(cycles(), t, v, name="mu")
     first, second = out.iloc[0], out.iloc[1]
