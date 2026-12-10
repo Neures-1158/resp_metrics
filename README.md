@@ -253,7 +253,7 @@ and where the workflow could be clearer. Questions, corrections to metric
 definitions, and examples from other protocols are welcome.
 [GitHub Issues](https://github.com/Neures-1158/resp_metrics/issues) · [Contributing guide](CONTRIBUTING.md)
 
-Maintained by NEURES (Experimental and Clinical Respiratory Neurophysiology).
+Maintained by NREC (Experimental and Clinical Respiratory Neurophysiology).
 The lead maintainer is Damien Bachasson.
 [Lab](https://sante.sorbonne-universite.fr/structures-de-recherche/neurophysiologie-respiratoire-experimentale-et-clinique) · [ORCID](https://orcid.org/0000-0001-6335-9916)
 
