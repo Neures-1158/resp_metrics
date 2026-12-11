@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "resp_metrics"
-version = "0.3.4"
+version = "0.4.0"
 description = "Auditable breath-by-breath ventilatory, respiratory effort and ventilator metrics from annotated LabChart recordings"
 readme = "README.md"
 license = { file = "LICENSE" }

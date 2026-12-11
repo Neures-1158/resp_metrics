@@ -264,7 +264,7 @@ given in [CITATION.cff](CITATION.cff). For an analysis run from an unreleased
 checkout, also report the commit SHA. Each run's `manifest.json` records the
 versions used.
 
-> Bachasson, D. *resp_metrics* (Version 0.3.4) [Computer software].
+> Bachasson, D. *resp_metrics* (Version 0.4.0) [Computer software].
 > [github.com/Neures-1158/resp_metrics](https://github.com/Neures-1158/resp_metrics)
 
 ## Licence

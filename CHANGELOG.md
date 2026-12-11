@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
 ### Added
 
 - Desktop review: **Open recording…** and **Next recording** buttons in the header. Both save the review first. Next recording analyses the next `.txt` or `.adicht` file in the folder, by name, with the same settings, and opens the setup page prefilled with those settings when the analysis fails. The File menu offers the same two actions, and the setup page keeps the previous settings when you open another recording.
