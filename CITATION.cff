@@ -6,7 +6,7 @@ authors:
   - family-names: Bachasson
     given-names: Damien
     orcid: "https://orcid.org/0000-0001-6335-9916"
-version: 0.3.4
+version: 0.4.0
 license: MIT
 url: "https://github.com/Neures-1158/resp_metrics"
 repository-code: "https://github.com/Neures-1158/resp_metrics"
