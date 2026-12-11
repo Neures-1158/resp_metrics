@@ -281,6 +281,33 @@ out["mip"], out["twitch"]
   stimulation artefact on a pressure channel can be as large as the twitch
   but lasts well under 1 ms, so both windows exclude it, positive for an inspiratory swing. `t_stim` is the
   pulse time in the block.
+- **Twitch kinetics.** For each pressure, on the twitch turned positive
+  (baseline removed, sign of an inspiratory effort):
+
+  | Output | Definition | Unit |
+  | --- | --- | --- |
+  | `<P>_latency_ms` | Pulse to onset: the first sample after the last one below 5 % of `d<P>_tw` before the peak | ms |
+  | `<P>_ct_ms` | Contraction time, onset to peak | ms |
+  | `<P>_rt50_ms` | Half-relaxation time, peak to the first sample at or below 50 % of `d<P>_tw` within 500 ms of the pulse | ms |
+  | `<P>_mrpd` | Maximal rate of pressure development, onset to peak | cmH₂O/ms |
+  | `<P>_mrr` | Maximal relaxation rate, peak to half-relaxation, as a positive number | cmH₂O/ms |
+  | `<P>_mrpd_pct`, `<P>_mrr_pct` | The same rates in % of `d<P>_tw` per ms | %/ms |
+  | `Pga_Pes_tw` | `dPga_tw / dPes_tw`, both positive for an inspiratory swing | ratio |
+
+  The peak time comes from the signal smoothed by a centred 3 ms mean, so
+  that brief artefacts near the peak do not move it. The rates are the
+  slope of a centred 10 ms mean. A value is NaN when it cannot be measured,
+  for example `rt50` and `mrr` when the pressure does not fall to half within
+  the window.
+- **Stimulation intensity.** `intensity_pct` is read from the block comments
+  with `intensity_pattern`: by default `r_stim_<intensity>_<repetition>`, such
+  as `r_stim_90_1`, or a percentage such as `90%`. It is NaN when no comment
+  gives a value between 0 and 100. The desktop app plots the mean ± SD twitch
+  amplitude of the retained twitches against it as a recruitment curve.
+- **Condition.** `condition` is the block name without its trailing numbers,
+  so `r_stim_90_1` and `r_stim_90_2` are `r_stim`, and `b_mip_2` is `b_mip`.
+  The desktop app summarises MIP and twitches per condition, and twitches
+  also per intensity, with the prefixes as written in the comments.
 
 Pressures must be in cmH₂O.
 

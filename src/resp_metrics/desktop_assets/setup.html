@@ -151,6 +151,11 @@ const CHANNELS = [
 const LEADS = { flow_col: "flow", pressure_col: "airway", pes_col: "pes", pga_col: "pga", pdi_col: "pdi" };
 const UNITS = ["", "L/s", "L/min", "mL/s", "mL/min"];
 let recording = null;
+// Options without a field on this page, such as labchart_formulas, kept as loaded.
+const FORM_KEYS = new Set(["insp_label", "expi_label", "mip_label", "mechanically_ventilated",
+  "inspiratory_flow_positive", "pdi_max", "pga_max", "flow_lowpass_hz", "cycle_source",
+  "rating_cols", "vas_s_col", "vas_a_col"]);
+let extra = {};
 const $ = (id) => document.getElementById(id);
 
 function status(kind, text) {
@@ -221,6 +226,8 @@ function addRating(name = "", channel = "") {
 }
 
 function apply(options) {
+  extra = Object.fromEntries(Object.entries(options).filter(
+    ([key]) => !FORM_KEYS.has(key) && !CHANNELS.some(([name]) => name === key)));
   for (const [key] of CHANNELS) $(key).value = options[key] ?? "";
   $("insp_label").value = options.insp_label ?? "INSPI";
   $("expi_label").value = options.expi_label ?? "EXPI";
@@ -240,7 +247,7 @@ function apply(options) {
 }
 
 function collect() {
-  const options = {};
+  const options = structuredClone(extra);
   for (const [key] of CHANNELS) if ($(key).value.trim()) options[key] = $(key).value.trim();
   options.insp_label = $("insp_label").value.trim() || "INSPI";
   options.expi_label = $("expi_label").value.trim() || "EXPI";
@@ -273,7 +280,8 @@ $("choose").onclick = async () => {
   for (const key of ["insp_label", "expi_label"]) if (typed[key] === "INSPI" || typed[key] === "EXPI") delete typed[key];
   status(); buildForm({ ...info, guesses: { ...info.guesses, ...typed } });
 };
-buildForm({ channels: [], comments: [], blocks: [], guesses: {} });
+buildForm(window.PRESET ? window.PRESET.info : { channels: [], comments: [], blocks: [], guesses: {} });
+if (window.PRESET && window.PRESET.message) status("error", window.PRESET.message);
 $("add-rating").onclick = () => addRating();
 $("load").onclick = async () => {
   const options = await call("load_config");
@@ -305,7 +313,7 @@ $("maneuvers").onclick = async () => {
   status("busy", "Measuring MIP and twitches… Native .adicht files are converted first.");
   const result = await call("measure_maneuvers", collect());
   $("maneuvers").disabled = false;
-  if (result) status("busy", `${result.mip} MIP and ${result.twitch} twitches. They open in a new window.`);
+  if (result) status("busy", `${result.mip} MIP and ${result.twitch} twitches.`);
 };
 </script>
 </body>

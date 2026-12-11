@@ -11,12 +11,21 @@ of each channel is taken in that direction.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-__all__ = ["maneuvers_from_labchart", "compute_maneuvers"]
+__all__ = [
+    "maneuvers_from_labchart",
+    "compute_maneuvers",
+    "condition",
+    "stim_intensity",
+]
+
+# ``r_stim_80_1`` (intensity then repetition) or ``80%``.
+INTENSITY_PATTERN = r"stim_(\d{1,3})_\d+$|(\d{1,3}(?:\.\d+)?)\s*%"
 
 # Output name: sign of an inspiratory effort (-1: pressure falls).
 _DIRECTION = {"Pmo": -1, "Pes": -1, "Pga": 1, "Pdi": 1}
@@ -50,6 +59,34 @@ def stim_onsets(stim, fs, threshold=1.0, refractory_s=0.1):
     return np.array(kept, dtype=int)
 
 
+def condition(block_name):
+    """Block name without its trailing numbers: ``r_stim_90_1`` → ``r_stim``.
+
+    Repetitions of one condition share it, so MIP and twitches can be
+    summarised per condition. A percentage and what follows it are removed
+    too (``stim 90% 2`` → ``stim``).
+    """
+    name = re.sub(r"\s*\d+(?:\.\d+)?\s*%.*$", "", str(block_name).strip())
+    name = re.sub(r"(?:[_\s-]*\d+(?:\.\d+)?)+$", "", name)
+    return name or str(block_name).strip()
+
+
+def stim_intensity(comments, pattern=INTENSITY_PATTERN):
+    """Stimulation intensity in % read from the first matching comment.
+
+    The first non-empty group of ``pattern`` is the intensity. Values outside
+    0–100 % are ignored. Returns NaN when no comment matches.
+    """
+    regex = re.compile(pattern, re.IGNORECASE)
+    for comment in comments:
+        match = regex.search(str(comment).strip())
+        if match:
+            value = float(next(group for group in match.groups() if group))
+            if 0 <= value <= 100:
+                return value
+    return np.nan
+
+
 def _mip_row(signals, fs, window_s):
     row = {}
     width = max(1, int(round(window_s * fs)))
@@ -69,7 +106,75 @@ def _mip_row(signals, fs, window_s):
     return row
 
 
-def _twitch_row(signals, fs, onset, baseline_s, gap_s, delay_s, window_s):
+def _smooth(y, width):
+    """Centred moving average over ``width`` samples, same length."""
+    if width <= 1 or len(y) < width:
+        return y
+    kernel = np.ones(width) / width
+    padded = np.pad(y, (width // 2, width - 1 - width // 2), mode="edge")
+    return np.convolve(padded, kernel, mode="valid")
+
+
+def _kinetics(y, amplitude, fs, pulse, first, last, onset_fraction, slope_s, rate_s):
+    """Timing and rates of a twitch ``y`` (baseline 0, rising, cmH2O).
+
+    ``y[first:last]`` holds the twitch of the given ``amplitude``. The peak
+    is taken on ``y`` smoothed by a centred mean over ``slope_s``, and the
+    rates on ``y`` smoothed over ``rate_s``. The onset is the first sample after the last one below
+    ``onset_fraction`` of the amplitude before the peak, and the
+    half-relaxation the first sample at or below half of it after the peak. Returns latency, contraction time,
+    half-relaxation time (ms), maximal rates of rise and fall (cmH2O/ms, as
+    positive numbers) and the same rates as % of the amplitude per ms.
+    """
+    nan = dict.fromkeys(
+        ("latency_ms", "ct_ms", "rt50_ms", "mrpd", "mrr", "mrpd_pct", "mrr_pct"),
+        np.nan,
+    )
+    # The peak and the rates come from a smoothed copy, so that brief
+    # artefacts near the peak do not move it; the crossings use ``y``.
+    smooth = _smooth(y, max(1, int(round(slope_s * fs))))
+    window = smooth[first:last]
+    if len(window) < 3 or not np.isfinite(window).any():
+        return nan
+    peak = first + int(np.nanargmax(window))
+    if not amplitude > 0:
+        return nan
+    below = np.flatnonzero(y[first:peak] < onset_fraction * amplitude)
+    if not len(below):
+        return nan
+    start = first + int(below[-1]) + 1
+    after = np.flatnonzero(y[peak:] <= 0.5 * amplitude)
+    half = peak + int(after[0]) if len(after) else None
+    # Rates over ``rate_s``: the slope of a centred mean over that window.
+    slope = np.gradient(_smooth(y, max(1, int(round(rate_s * fs))))) * fs / 1000
+    rise = slope[start : peak + 1]
+    fall = slope[peak:half] if half is not None else slope[peak:]
+    ms = 1000 / fs
+    out = dict(
+        latency_ms=(start - pulse) * ms,
+        ct_ms=(peak - start) * ms,
+        rt50_ms=(half - peak) * ms if half is not None else np.nan,
+        mrpd=float(np.max(rise)) if len(rise) else np.nan,
+        mrr=float(-np.min(fall)) if half is not None and len(fall) else np.nan,
+    )
+    out["mrpd_pct"] = 100 * out["mrpd"] / amplitude
+    out["mrr_pct"] = 100 * out["mrr"] / amplitude
+    return out
+
+
+def _twitch_row(
+    signals,
+    fs,
+    onset,
+    baseline_s,
+    gap_s,
+    delay_s,
+    window_s,
+    relax_s=0.5,
+    onset_fraction=0.05,
+    slope_s=0.003,
+    rate_s=0.01,
+):
     row = {}
     end = onset - int(round(gap_s * fs))
     b0 = max(0, end - int(round(baseline_s * fs)))
@@ -86,6 +191,28 @@ def _twitch_row(signals, fs, onset, baseline_s, gap_s, delay_s, window_s):
             amplitude = sign * (peak - base)
         row[f"{name}_base"] = base
         row[f"d{name}_tw"] = amplitude
+        # Rising copy of the twitch from just after the pulse, for its timing.
+        stop = min(len(x), onset + int(round(relax_s * fs)))
+        y = np.full(stop, np.nan)
+        y[w0:stop] = sign * (x[w0:stop] - base)
+        timing = _kinetics(
+            np.nan_to_num(y),
+            amplitude,
+            fs,
+            onset,
+            w0,
+            min(w1, stop),
+            onset_fraction,
+            slope_s,
+            rate_s,
+        )
+        if np.isnan(base) or not len(segment):
+            timing = dict.fromkeys(timing, np.nan)
+        for key, value in timing.items():
+            row[f"{name}_{key}"] = value
+    if "Pga" in signals and "Pes" in signals:
+        pes = row["dPes_tw"]
+        row["Pga_Pes_tw"] = row["dPga_tw"] / pes if pes and np.isfinite(pes) else np.nan
     return row
 
 
@@ -101,6 +228,7 @@ def maneuvers_from_labchart(
     mip_label="mip",
     exclude_labels=("suppr", "supp"),
     stim_threshold=1.0,
+    intensity_pattern=INTENSITY_PATTERN,
     mip_window_s=1.0,
     twitch_baseline_s=0.05,
     twitch_gap_s=0.001,
@@ -115,7 +243,10 @@ def maneuvers_from_labchart(
     ending ``twitch_gap_s`` before the pulse (the stimulation artefact can
     start a fraction of a millisecond before the detected edge) and the amplitude from it to the peak found between
     ``twitch_delay_s`` and ``twitch_window_s`` after the pulse (positive for
-    an inspiratory swing).
+    an inspiratory swing). ``intensity_pct`` is the stimulation intensity
+    read from the block comments with ``intensity_pattern`` (see
+    ``stim_intensity``), NaN when none gives it. ``condition`` is the block
+    name without its trailing numbers (see ``condition``).
     """
     if not any((pressure_col, pes_col, pga_col, pdi_col)):
         raise ValueError("Select at least one pressure channel")
@@ -144,18 +275,22 @@ def maneuvers_from_labchart(
                 dict(
                     block=number,
                     block_name=label,
+                    condition=condition(label),
                     **_mip_row(signals, fs, mip_window_s),
                 )
             )
         if stim_col:
             onsets = stim_onsets(frame[stim_col].to_numpy(float), fs, stim_threshold)
+            intensity = stim_intensity(comments, intensity_pattern)
             for n, onset in enumerate(onsets, start=1):
                 twitch_rows.append(
                     dict(
                         block=number,
                         block_name=label,
+                        condition=condition(label),
                         n_stim=n,
                         t_stim=float(time[onset]),
+                        intensity_pct=intensity,
                         **_twitch_row(
                             signals,
                             fs,

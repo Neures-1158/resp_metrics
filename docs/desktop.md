@@ -41,9 +41,11 @@ settings can be reloaded with **Load configuration…** or used by
 `resp-metrics-batch` and `resp-metrics-review --config`. Use **File › Open
 another recording…** to start again.
 
-Pressure channels must be calibrated in cmH₂O in the recording. A native file
-whose pressures are stored in volts, without a LabChart units conversion, is
-rejected with the channel name. Calibrate the channel in LabChart or export the
+Pressure channels must be in cmH₂O. When a native file stores a selected
+pressure in volts, the app applies the channel calculation saved in LabChart,
+as `labchart_formulas` does, and lists these channels before the review opens.
+Compare one value with LabChart. A pressure in volts with no calculation is
+rejected with the channel name: calibrate the channel in LabChart or export the
 recording to TXT. A pressure with an implausibly small amplitude is listed among
 the warnings before the review opens.
 
@@ -88,8 +90,24 @@ build/macos/dist/resp_metrics.app/Contents/MacOS/resp_metrics
 **MIP and twitches…** measures blocks without cycles from the pressure and
 **Stimulation** channels. A block whose comment contains the **MIP blocks**
 text (default `mip`) is a MIP. Each pulse on the stimulation channel is a
-twitch. Blocks with a `suppr` or `supp` comment are skipped. A second window
-lists the values and shows every trace, with the 1 s MIP window shaded and
-the twitch baseline (dotted) and peak (dashed). **Save CSV…** writes
-`<name>-mip.csv` and `<name>-twitch.csv`. The definitions are in
-[metrics.md](metrics.md#mip-and-twitch-pressures).
+twitch. Blocks with a `suppr` or `supp` comment are skipped. The page lists
+the values and shows every trace, with the 1 s MIP window shaded, the twitch
+baseline (dotted) and peak (dashed), and the stimulation channel with its
+detection threshold on the right axis.
+
+**View** in a table row scrolls to its traces, and **↑ Table** returns to the
+row. **Exclude** sets an item aside, with an optional reason. Excluded items
+stay listed, struck through. The decisions are saved as they change in
+`reviews/<name>.maneuvers.json` next to the recording, and reloaded when the
+recording is measured again. The summary at the top gives, over the retained
+items, per condition (the block name without its trailing numbers, such as
+`b_stim` or `r_stim` at 90 %), the best 1 s MIP of each pressure and the mean ±
+SD twitch amplitude.
+When the block comments give the stimulation intensity, such as `r_stim_90_1`,
+a recruitment curve plots the twitch amplitudes against it.
+
+**Save CSV…** writes `<name>-mip.csv` and `<name>-twitch.csv`, with every item
+and two columns, `excluded` and `reason`. **← Settings** returns to the setup
+page, **Review breathing** reviews the cycles of the same recording, and
+**Next recording** measures the next recording in the folder. The definitions
+are in [metrics.md](metrics.md#mip-and-twitch-pressures).
