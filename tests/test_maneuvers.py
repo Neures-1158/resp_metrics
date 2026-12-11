@@ -115,3 +115,66 @@ def test_stimulation_artefact_stays_out_of_baseline_and_peak():
         "twitch"
     ].iloc[0]
     assert row["Pga_base"] == 5.0 and row["dPga_tw"] == pytest.approx(4.0)
+
+
+def test_stim_intensity_reads_block_comments():
+    from resp_metrics.maneuvers import stim_intensity
+
+    assert stim_intensity(["r_stim_90_2"]) == 90
+    assert stim_intensity(["r_stim_100_1"]) == 100
+    assert stim_intensity(["twitch at 95 %"]) == 95
+    assert stim_intensity(["start", "r_stim_80_1"]) == 80
+    for comments in (["b_stim_1"], ["p_stim_2"], ["e_40_1"], ["r_stim_150_1"], []):
+        assert np.isnan(stim_intensity(comments))
+    assert stim_intensity(["S70"], pattern=r"^S(\d+)$") == 70
+
+
+def test_condition_drops_trailing_numbers():
+    from resp_metrics.maneuvers import condition
+
+    assert condition("r_stim_90_1") == "r_stim"
+    assert condition("b_stim_2") == "b_stim"
+    assert condition("t_mip_1") == "t_mip"
+    assert condition("mep1") == "mep"
+    assert condition("stim 90% 2") == "stim"
+    assert condition("12") == "12"
+
+
+def test_twitch_kinetics_on_a_known_waveform():
+    """Pdi rises linearly by 20 cmH2O from 10 to 40 ms, then falls to 0 by 100 ms."""
+    from resp_metrics.maneuvers import _twitch_row
+
+    fs = 1000.0
+    t = np.arange(-100, 400)  # ms from the pulse
+    shape = np.interp(t, [10, 40, 100], [0, 20, 0], left=0, right=0)
+    pulse = 100
+    row = _twitch_row(
+        {"Pdi": 5 + shape, "Pes": -2 - shape / 2, "Pga": 3 + shape / 2},
+        fs,
+        pulse,
+        0.05,
+        0.001,
+        0.005,
+        0.3,
+    )
+    assert row["dPdi_tw"] == pytest.approx(20)
+    # 5 % of the amplitude is reached at 11.5 ms: the first sample above is 12 ms.
+    assert row["Pdi_latency_ms"] == pytest.approx(12)
+    assert row["Pdi_ct_ms"] == pytest.approx(28)
+    assert row["Pdi_rt50_ms"] == pytest.approx(30)
+    assert row["Pdi_mrpd"] == pytest.approx(20 / 30, rel=0.02)
+    assert row["Pdi_mrr"] == pytest.approx(20 / 60, rel=0.02)
+    assert row["Pdi_mrpd_pct"] == pytest.approx(100 / 30, rel=0.02)
+    assert row["Pdi_mrr_pct"] == pytest.approx(100 / 60, rel=0.02)
+    assert row["Pes_rt50_ms"] == pytest.approx(30)
+    assert row["Pga_Pes_tw"] == pytest.approx(1)
+
+
+def test_twitch_kinetics_are_nan_without_relaxation():
+    from resp_metrics.maneuvers import _twitch_row
+
+    t = np.arange(-100, 400)
+    shape = np.interp(t, [10, 40], [0, 20], left=0, right=20)  # no relaxation
+    row = _twitch_row({"Pdi": shape}, 1000.0, 100, 0.05, 0.001, 0.005, 0.3)
+    assert np.isnan(row["Pdi_rt50_ms"]) and np.isnan(row["Pdi_mrr"])
+    assert np.isfinite(row["Pdi_ct_ms"])

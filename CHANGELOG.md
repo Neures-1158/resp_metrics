@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Desktop review: **Open recording…** and **Next recording** buttons in the header. Both save the review first. Next recording analyses the next `.txt` or `.adicht` file in the folder, by name, with the same settings, and opens the setup page prefilled with those settings when the analysis fails. The File menu offers the same two actions, and the setup page keeps the previous settings when you open another recording.
+- Desktop app: a pressure stored in volts in a native `.adicht` recording is converted to cmH₂O with the channel calculation saved in LabChart, with no configuration to load. The setup page lists these channels before the review opens. A channel already named in `labchart_formulas` keeps its specification.
+- MIP and twitch window: each twitch plot shows the stimulation channel on a second axis, with the detection threshold.
+- Desktop app: the Dock shows the resp_metrics icon when the app is started from Python.
+- Desktop app: MIP and twitches open in the main window instead of a second one. The header leads back to the settings (**← Settings**), to the breathing review of the same recording (**Review breathing**) and to the next recording (**Next recording**, which measures MIP and twitches again). The breathing review gains a **MIP and twitches** button.
+- MIP and twitches: each item can be excluded with a reason. Decisions are saved in `reviews/<name>.maneuvers.json` and exported in the CSVs as `excluded` and `reason`. A summary gives the best 1 s MIP and the mean ± SD twitch amplitudes over the retained items. **View** jumps from a table row to its traces, and **↑ Table** returns. Pmo is drawn dark and thick on the MIP traces.
+- Twitches: `intensity_pct`, the stimulation intensity read from the block comments (`r_stim_90_1` or `90%`, set by `intensity_pattern`). The desktop app draws a recruitment curve of the retained twitches, with the change from one intensity to the next.
+- MIP and twitches: `condition`, the block name without its trailing numbers (`r_stim_90_1` → `r_stim`). The desktop summary gives the best 1 s MIP per condition and the mean ± SD twitch amplitude per condition and intensity.
+- Twitch kinetics for each pressure: latency, contraction time, half-relaxation time, maximal rates of rise and relaxation (cmH₂O/ms and %/ms), and `Pga_Pes_tw`. The desktop page lists them for the main pressure and marks onset, peak and half-relaxation on the traces.
+
+### Fixed
+
+- Desktop setup page: options without a field, such as `labchart_formulas`, are kept when a configuration is loaded. MIP and twitch measurement now applies `labchart_formulas`.
+
 ## [0.3.4] - 2026-12-09
 
 ### Added

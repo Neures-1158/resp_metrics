@@ -255,8 +255,14 @@ def _pressure_references(data, block, number):
     )
 
 
-def create_app(data, review_file, *, initial_filter="all", initial_block=None):
-    """Build a single-recording app with browser-local decisions and disk saves."""
+def create_app(
+    data, review_file, *, initial_filter="all", initial_block=None, desktop=False
+):
+    """Build a single-recording app with browser-local decisions and disk saves.
+
+    With ``desktop``, the header offers to open another recording or the next
+    one in the folder; both save the review first.
+    """
     review_file = Path(review_file).resolve()
     data.load(review_file)  # Fail early on an incompatible saved review.
     app = Dash(
@@ -334,6 +340,31 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
                             id="save-review",
                             className="primary",
                             title=f"Save decisions to {review_file.name}",
+                        ),
+                        *(
+                            [
+                                html.Button(
+                                    "Open recording…",
+                                    id="open-recording",
+                                    title="Save this review and choose another recording",
+                                ),
+                                html.Button(
+                                    "MIP and twitches",
+                                    id="open-maneuvers",
+                                    title="Save this review and measure MIP and "
+                                    "twitches in this recording",
+                                ),
+                                html.Button(
+                                    "Next recording",
+                                    id="next-recording",
+                                    title="Save this review and analyse the next "
+                                    "recording in this folder with the same settings",
+                                ),
+                                dcc.Store(id="switch-recording"),
+                                html.Div(id="switch-sink", hidden=True),
+                            ]
+                            if desktop
+                            else []
                         ),
                     ],
                     className="header-actions",
@@ -961,6 +992,40 @@ def create_app(data, review_file, *, initial_filter="all", initial_block=None):
                 if number is not None
                 else "No cycle selected"
             ),
+        )
+
+    if desktop:
+
+        @app.callback(
+            Output("switch-recording", "data"),
+            Output("save-status", "children", allow_duplicate=True),
+            Input("open-recording", "n_clicks"),
+            Input("next-recording", "n_clicks"),
+            Input("open-maneuvers", "n_clicks"),
+            State("review-state", "data"),
+            prevent_initial_call=True,
+        )
+        def switch_recording(_open, _next, _maneuvers, state):
+            try:
+                data.save(review_file, state)
+            except (ValueError, OSError) as exc:
+                return no_update, f"Review not saved, recording kept open: {exc}"
+            action = {
+                "open-recording": "show_setup",
+                "next-recording": "open_next",
+                "open-maneuvers": "measure_maneuvers",
+            }[ctx.triggered_id]
+            return action, f"Review saved · {review_file.name}. Opening…"
+
+        app.clientside_callback(
+            """async (action) => {
+                if (!action || !window.pywebview) return "";
+                const result = await window.pywebview.api[action]();
+                if (result && result.error) window.alert(result.error);
+                return "";
+            }""",
+            Output("switch-sink", "children"),
+            Input("switch-recording", "data"),
         )
 
     @app.callback(

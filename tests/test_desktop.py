@@ -163,3 +163,120 @@ def test_check_units_accepts_a_pressure_recomputed_by_labchart_formulas():
     )
     with pytest.raises(ValueError, match="'Pga' is stored in 'mmHg'"):
         check_units(info, {"pga_col": "Pga", "labchart_formulas": {"Pga": "mmHg"}})
+
+
+def test_desktop_api_opens_the_next_recording_with_the_same_settings(tmp_path):
+    import urllib.request
+
+    from resp_metrics.desktop import Api
+
+    text = (DATA / "labchart_file_pressures.example.txt").read_text()
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text(text)
+    (tmp_path / "notes.csv").write_text("")
+    api = Api()
+    info = api.inspect(tmp_path / "a.txt")
+    api.analyse(info["guesses"])
+    assert api.next_source() == tmp_path / "b.txt"
+    opened = api.open_next()
+    assert "url" in opened, opened
+    assert api._source == tmp_path / "b.txt"
+    with urllib.request.urlopen(opened["url"] + "_dash-layout") as response:
+        layout = response.read().decode()
+    assert "next-recording" in layout and "open-recording" in layout
+    assert "last recording" in api.open_next()["error"]
+
+
+def test_desktop_setup_page_is_prefilled_after_a_failed_next_recording(tmp_path):
+    from resp_metrics.desktop import Api
+
+    (tmp_path / "a.txt").write_text(
+        (DATA / "labchart_file_pressures.example.txt").read_text()
+    )
+    api = Api()
+    info = api.inspect(tmp_path / "a.txt")
+    page = api.setup_page({"flow_col": "Missing"}, "a.txt: </script> failed")
+    assert "window.PRESET" in page and '"flow_col": "Missing"' in page
+    assert "</script> failed" not in page
+    assert info["name"] in page
+
+
+def test_volt_formulas_apply_labchart_calculations_to_volt_pressures():
+    from resp_metrics.desktop import volt_formulas
+
+    info = dict(
+        source="rec.adicht",
+        channels=[
+            dict(name="Pmo", unit="V"),
+            dict(name="Pes", unit="cmH2O"),
+            dict(name="Pga", unit="V"),
+        ],
+    )
+    options = dict(
+        flow_col="flow",
+        pressure_col="Pmo",
+        pes_col="Pes",
+        pga_col="Pga",
+        labchart_formulas={"Pga": {"unit": "cmH2O", "source": "stored"}},
+    )
+    updated, added = volt_formulas(info, options)
+    assert added == ["Pmo"]
+    assert updated["labchart_formulas"] == {
+        "Pga": {"unit": "cmH2O", "source": "stored"},
+        "Pmo": {"unit": "cmH2O"},
+    }
+    assert "labchart_formulas" in options and "Pmo" not in options["labchart_formulas"]
+    assert volt_formulas({**info, "source": "rec.txt"}, options) == (options, [])
+
+
+def test_desktop_maneuvers_open_in_the_main_window_and_chain(tmp_path):
+    from resp_metrics.desktop import Api
+
+    for name in ("a.txt", "b.txt"):
+        write_maneuver_recording(tmp_path / name)
+
+    class Window:
+        def set_title(self, title):
+            self.title = title
+
+        def load_html(self, page):
+            self.page = page
+
+    api = Api()
+    api._window = Window()
+    api.inspect(tmp_path / "a.txt")
+    api.measure_maneuvers({**MANEUVERS, "mip_label": "mip"})
+    assert api._window.title == "MIP and twitches · a.txt"
+    for action in ("show_setup", "review_breathing", "open_next"):
+        assert f"go('{action}')" in api._window.page
+    assert api.open_next() == dict(mip=1, twitch=1)
+    assert api._window.title == "MIP and twitches · b.txt"
+    assert "last recording" in api.open_next()["error"]
+
+
+def test_desktop_saves_maneuver_exclusions_and_exports_them(tmp_path, monkeypatch):
+    import pandas as pd
+
+    from resp_metrics.desktop import Api
+
+    source = tmp_path / "mip.txt"
+    write_maneuver_recording(source)
+    api = Api()
+    api.inspect(source)
+    api.measure_maneuvers({**MANEUVERS, "mip_label": "mip"})
+    assert "Invalid decision" in api.save_maneuver_decisions({"x": 1})["error"]
+    saved = api.save_maneuver_decisions(
+        {"twitch-1-1": {"excluded": True, "reason": " leak "}}
+    )
+    assert saved["path"] == str(tmp_path / "reviews" / "mip.maneuvers.json")
+
+    api = Api()  # A new session reads the saved decisions.
+    api.inspect(source)
+    api.measure_maneuvers({**MANEUVERS, "mip_label": "mip"})
+    assert api._decisions == {"twitch-1-1": {"excluded": True, "reason": "leak"}}
+    monkeypatch.setattr(api, "_dialog", lambda *a, **k: tmp_path / "s.csv")
+    api.save_maneuvers()
+    twitch = pd.read_csv(tmp_path / "s-twitch.csv", keep_default_na=False)
+    mip = pd.read_csv(tmp_path / "s-mip.csv", keep_default_na=False)
+    assert twitch[["excluded", "reason"]].values.tolist() == [[True, "leak"]]
+    assert mip[["excluded", "reason"]].values.tolist() == [[False, ""]]
